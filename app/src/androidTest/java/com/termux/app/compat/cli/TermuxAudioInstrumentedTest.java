@@ -29,7 +29,7 @@ public class TermuxAudioInstrumentedTest {
             android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions;
         assertTrue(java.util.Arrays.asList(permissions).contains(Manifest.permission.RECORD_AUDIO));
         assertEquals(WebCommandShim.Status.READY, WebCommandShim.ensureAudio(context));
-        File helper = new File(context.getFilesDir(), "compat-v2/termux-audio");
+        File helper = new File(context.getFilesDir(), "compat-v2/termux-audio-v2");
         assertTrue(helper.canExecute());
 
         File scratch = new File(context.getCacheDir(), "audio-" + java.util.UUID.randomUUID());

@@ -15,7 +15,7 @@ started when Termux launches.
 3. In each shell that should use this server, run:
 
    ```sh
-   audio="$TERMUX_APP__FILES_DIR/compat-v2/termux-audio"
+   audio="$TERMUX_APP__FILES_DIR/compat-v2/termux-audio-v2"
    eval "$("$audio" env)"
    "$audio" status
    ```
@@ -30,6 +30,32 @@ Leaving Termux releases the microphone but keeps output available; select
 ends if its owning app process dies. Denying microphone access does not
 disable playback. This version does not provide background recording,
 browser permissions, echo cancellation, or device-specific routing controls.
+
+## Keyboard dictation and agent microphones
+
+These modes use the microphone differently:
+
+- **Dictate text:** Long-press the terminal and choose **Dictate text**, then
+  use the mic on your Android keyboard. Check the transcript and tap
+  **Insert text** to paste it into the same terminal session. This does not
+  press Enter. The raw terminal keyboard is unchanged so passwords,
+  shortcuts, and normal shell typing keep their existing behavior. The
+  microphone icon and recognition service still depend on your keyboard's
+  voice typing setting and Android permissions for that keyboard.
+- **Agent microphone:** Enable the microphone in **Diagnostics → Compatibility
+  → Audio**, then start a **PulseAudio-compatible** agent or recorder with
+  the helper. It passes a local PulseAudio socket and microphone source only
+  to that process. It cannot give a CLI a voice mode the CLI does not
+  support, or route an app's direct ALSA or browser microphone access.
+
+   ```sh
+   "$TERMUX_APP__FILES_DIR/compat-v2/termux-audio-v2" run -- your-agent
+   ```
+
+Opening **Dictate text** releases Termux's agent microphone but keeps output
+running. It does not turn the agent microphone back on afterwards: enable it
+again deliberately if needed. Android may silence one app when two apps
+try to record at once ([Android audio input policy](https://developer.android.com/media/platform/sharing-audio-input)).
 
 ## Hardware verification
 

@@ -47,6 +47,7 @@ import com.termux.app.terminal.clipboard.SharedImageUris;
 import com.termux.app.terminal.clipboard.PickerImageSelection;
 import com.termux.app.terminal.clipboard.ImagePickerDelivery;
 import com.termux.app.terminal.TermuxTerminalSessionActivityClient;
+import com.termux.app.terminal.io.TerminalDictation;
 import com.termux.app.terminal.io.TermuxTerminalExtraKeys;
 import com.termux.shared.activities.ReportActivity;
 import com.termux.shared.activity.ActivityUtils;
@@ -223,6 +224,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     private static final int CONTEXT_MENU_FILES = 17;
     private static final int CONTEXT_MENU_WORKSPACES = 18;
     private static final int CONTEXT_MENU_SESSION_EXITS = 19;
+    private static final int CONTEXT_MENU_DICTATION = 20;
     private static final java.util.concurrent.atomic.AtomicBoolean COMPAT_BROWSER_TEST_BUSY = new java.util.concurrent.atomic.AtomicBoolean();
     private static final java.util.concurrent.atomic.AtomicReference<String> COMPAT_BROWSER_TEST_RESULT = new java.util.concurrent.atomic.AtomicReference<>();
     private static final java.util.concurrent.atomic.AtomicBoolean COMPAT_LOOPBACK_BUSY = new java.util.concurrent.atomic.AtomicBoolean();
@@ -810,6 +812,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         menu.add(Menu.NONE, CONTEXT_MENU_LOCAL_CONTROL, Menu.NONE, R.string.action_local_control);
         menu.add(Menu.NONE, CONTEXT_MENU_DIAGNOSTICS, Menu.NONE, R.string.action_diagnostics);
+        menu.add(Menu.NONE, CONTEXT_MENU_DICTATION, Menu.NONE, R.string.action_terminal_dictation).setEnabled(currentSession.isRunning());
         menu.add(Menu.NONE, CONTEXT_MENU_IMPORT_IMAGE, Menu.NONE, R.string.action_import_image).setEnabled(currentSession.isRunning());
         menu.add(Menu.NONE, CONTEXT_MENU_PROCESS_SNAPSHOT, Menu.NONE, R.string.action_process_snapshot);
         menu.add(Menu.NONE, CONTEXT_MENU_JOBS, Menu.NONE, R.string.action_jobs);
@@ -851,6 +854,13 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                 return true;
             case CONTEXT_MENU_LOCAL_CONTROL:
                 showLocalControlDialog();
+                return true;
+            case CONTEXT_MENU_DICTATION:
+                if (session != null && session.isRunning() && mAudio != null) {
+                    mAudio.prepareForDictation(() -> {
+                        if (session.isRunning()) TerminalDictation.show(this, session);
+                    });
+                }
                 return true;
             case CONTEXT_MENU_IMPORT_IMAGE:
                 openImagePicker(session);

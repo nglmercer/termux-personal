@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import unittest
 
-HELPER = Path(__file__).resolve().parents[2] / "app/src/main/assets/compat-v2/termux-audio"
+HELPER = Path(__file__).resolve().parents[2] / "app/src/main/assets/compat-v2/termux-audio-v2"
 
 PULSE = r"""#!/bin/sh
 set -eu
@@ -106,6 +106,13 @@ class TermuxAudioTest(unittest.TestCase):
         self.assertEqual(shlex.split(env), ["export", f"PULSE_SERVER=unix:{self.socket}"])
         self.assertFalse(self.runtime.exists())
 
+    def test_mic_release_without_packages_does_not_prevent_dictation(self):
+        self.runtime.mkdir(mode=0o700)
+        (self.bin / "pactl").unlink()
+        result = self.invoke("mic-off")
+        self.assertEqual(result.returncode, 0)
+        self.assertFalse((self.trace / "pactl").exists())
+
     def test_output_uses_only_private_local_server_and_is_idempotent(self):
         self.seed_endpoint()
         self.assertEqual(self.invoke("start").stdout, "output=on\n")
@@ -143,6 +150,27 @@ class TermuxAudioTest(unittest.TestCase):
         self.assertNotEqual(failure.returncode, 0)
         self.assertIn("Grant microphone permission", failure.stderr)
         self.assertEqual(self.invoke("status").stdout, "output=on\nmicrophone=off\n")
+
+    def test_agent_runner_uses_local_hardware_source_and_preserves_arguments(self):
+        self.seed_endpoint()
+        self.invoke("start")
+        cmd = ["sh", str(HELPER), "run", "--", "sh", "-c",
+               'printf "%s\\n" "$PULSE_SERVER" "$PULSE_SINK" "$PULSE_SOURCE" "$1"; exit 37',
+               "agent", "arg with spaces; $(not run)"]
+        result = subprocess.run(cmd, env=self.env, text=True, capture_output=True, timeout=8)
+        self.assertEqual(result.returncode, 37)
+        self.assertEqual(result.stdout.splitlines(),
+                         [f"unix:{self.socket}", "termux_output", "termux_mic", "arg with spaces; $(not run)"])
+        self.assertEqual(self.invoke("status").stdout, "output=on\nmicrophone=off\n")
+        self.assertNotIn("load-module module-sles-source", (self.trace / "pactl").read_text())
+
+    def test_agent_runner_cannot_start_capture_or_run_without_a_server(self):
+        result = subprocess.run(["sh", str(HELPER), "run", "--", "printf", "not executed"],
+                                env=self.env, text=True, capture_output=True, timeout=8)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Start audio from Termux first", result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertFalse(self.runtime.exists())
 
     def test_open_failure_after_creation_does_not_leave_mic_enabled(self):
         self.seed_endpoint()

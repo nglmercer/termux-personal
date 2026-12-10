@@ -4,12 +4,13 @@ set -eu
 umask 077
 
 fail() { printf 'termux-audio: %s\n' "$*" >&2; exit 1; }
-usage() { printf '%s\n' 'Usage: termux-audio start|status|stop|env'; }
+usage() { printf '%s\n' 'Usage: termux-audio start|status|stop|env|run -- COMMAND [ARG...]'; }
 
-[ "$#" -eq 1 ] || { usage >&2; exit 2; }
+[ "$#" -ge 1 ] || { usage >&2; exit 2; }
 case "$1" in
+    run) [ "$#" -ge 3 ] && [ "$2" = -- ] || { usage >&2; exit 2; } ;;
+    start|status|stop|env|mic-session|mic-off) [ "$#" -eq 1 ] || { usage >&2; exit 2; } ;;
     -h|--help) usage; exit 0 ;;
-    start|status|stop|env|mic-session|mic-off) ;;
     *) usage >&2; exit 2 ;;
 esac
 
@@ -38,6 +39,7 @@ case "$sdk" in ''|*[!0-9]*) sdk=0 ;; esac
 
 if [ ! -d "$runtime" ] && [ ! -L "$runtime" ]; then
     case "$1" in
+        run) fail 'Start audio from Termux first.' ;;
         status) printf 'output=off\nmicrophone=off\n'; exit 0 ;;
         stop|mic-off) exit 0 ;;
     esac
@@ -46,8 +48,10 @@ fi
 [ ! -L "$runtime" ] && [ -O "$runtime" ] && [ "$(stat -c '%a' "$runtime")" = 700 ] ||
     fail 'The audio directory must be private, owned by Termux, and not a symlink.'
 
-[ -x "$pulse" ] && [ -x "$ctl" ] && [ -x "$lock" ] && [ -x "$limit" ] ||
+if ! { [ -x "$pulse" ] && [ -x "$ctl" ] && [ -x "$lock" ] && [ -x "$limit" ]; }; then
+    case "$1" in stop|mic-off) [ -S "$socket" ] || exit 0 ;; esac
     fail 'Install dependencies with: pkg install pulseaudio util-linux coreutils'
+fi
 [ ! -L "$runtime/lock" ] || fail 'Unexpected symlink in the audio directory.'
 exec 9>"$runtime/lock"
 "$lock" -w 8 -x 9 || fail 'The audio service is busy; try again.'
@@ -126,6 +130,16 @@ stop_microphone() {
 }
 
 case "$1" in
+    run)
+        online && sink_ready || fail 'Start audio from Termux first.'
+        shift 2
+        # Pass arguments unmodified and keep audio routing local to this command.
+        unset PULSE_RUNTIME_PATH PULSE_STATE_PATH
+        export PULSE_SERVER="$server" PULSE_SINK=termux_output PULSE_SOURCE=termux_mic
+        exec 9>&-
+        case "$1" in -*) fail 'Command must not begin with a dash.' ;; esac
+        exec "$@"
+        ;;
     start) start_output; printf 'output=on\n' ;;
     status)
         if ! online; then
