@@ -33,6 +33,9 @@ public interface TerminalViewClient {
 
     boolean shouldEnforceCharBasedInput();
 
+    /** Let the selected keyboard offer its own dictation in the terminal. */
+    default boolean shouldAllowKeyboardVoiceTyping() { return false; }
+
     boolean shouldUseCtrlSpaceWorkaround();
 
     boolean isTerminalViewSelected();

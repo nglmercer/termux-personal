@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import unittest
 
-HELPER = Path(__file__).resolve().parents[2] / "app/src/main/assets/compat-v2/termux-audio-v2"
+HELPER = Path(__file__).resolve().parents[2] / "app/src/main/assets/compat-v2/termux-audio-v3"
 
 PULSE = r"""#!/bin/sh
 set -eu
@@ -122,6 +122,7 @@ class TermuxAudioTest(unittest.TestCase):
         self.assertIn("-n", pa)
         self.assertIn(f"--load=module-native-protocol-unix socket={self.socket}", pa)
         self.assertIn("--load=module-sles-sink sink_name=termux_output", pa)
+        self.assertIn("--load=module-suspend-on-idle timeout=0", pa)
         self.assertNotIn("tcp", " ".join(pa))
         self.assertEqual(self.invoke("status").stdout, "output=on\nmicrophone=off\n")
         self.invoke("stop")

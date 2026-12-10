@@ -10,6 +10,7 @@ import androidx.preference.PreferenceManager;
 
 import com.termux.R;
 import com.termux.shared.termux.settings.preferences.TermuxAppSharedPreferences;
+import com.termux.shared.termux.settings.preferences.TermuxPreferenceConstants.TERMUX_APP;
 
 @Keep
 public class TerminalIOPreferencesFragment extends PreferenceFragmentCompat {
@@ -54,8 +55,11 @@ class TerminalIOPreferencesDataStore extends PreferenceDataStore {
         if (key == null) return;
 
         switch (key) {
+            case TERMUX_APP.KEY_KEYBOARD_VOICE_TYPING:
+                mPreferences.setKeyboardVoiceTypingEnabled(value);
+                break;
             case "soft_keyboard_enabled":
-                    mPreferences.setSoftKeyboardEnabled(value);
+                mPreferences.setSoftKeyboardEnabled(value);
                 break;
             case "soft_keyboard_enabled_only_if_no_hardware":
                 mPreferences.setSoftKeyboardEnabledOnlyIfNoHardware(value);
@@ -70,6 +74,8 @@ class TerminalIOPreferencesDataStore extends PreferenceDataStore {
         if (mPreferences == null) return false;
 
         switch (key) {
+            case TERMUX_APP.KEY_KEYBOARD_VOICE_TYPING:
+                return mPreferences.isKeyboardVoiceTypingEnabled();
             case "soft_keyboard_enabled":
                 return mPreferences.isSoftKeyboardEnabled();
             case "soft_keyboard_enabled_only_if_no_hardware":

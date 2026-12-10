@@ -30,6 +30,7 @@ import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputContentInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Scroller;
 
 import androidx.annotation.Nullable;
@@ -297,6 +298,13 @@ public final class TerminalView extends View {
 
         updateSize();
 
+        // Discard an unfinished composition from the previous shell before
+        // accepting text from a keyboard composing into this session.
+        if (hasFocus() && mClient != null && mClient.shouldAllowKeyboardVoiceTyping()) {
+            InputMethodManager manager = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (manager != null) manager.restartInput(this);
+        }
+
         // Wait with enabling the scrollbar until we have a terminal to get scroll position from.
         setVerticalScrollBarEnabled(true);
 
@@ -309,7 +317,14 @@ public final class TerminalView extends View {
         // an alternate view is not selected, like an EditText. This is necessary if an activity is
         // initially started with the alternate view or if activity is returned to from another app
         // and the alternate view was the one selected the last time.
-        if (mClient.isTerminalViewSelected()) {
+        final boolean terminalSelected = mClient.isTerminalViewSelected();
+        final boolean keyboardVoiceTyping = terminalSelected && mClient.shouldAllowKeyboardVoiceTyping();
+        final TerminalSession inputSession = mTermSession;
+        if (keyboardVoiceTyping) {
+            // TYPE_NULL and password editors disable the mic in common IMEs.
+            // Request no autocorrection; the keyboard ultimately decides whether to honor it.
+            outAttrs.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        } else if (terminalSelected) {
             if (mClient.shouldEnforceCharBasedInput()) {
                 // Some keyboards seems do not reset the internal state on TYPE_NULL.
                 // Affects mostly Samsung stock keyboards.
@@ -337,7 +352,9 @@ public final class TerminalView extends View {
         // Note that IME_ACTION_NONE cannot be used as that makes it impossible to input newlines using the on-screen
         // keyboard on Android TV (see https://github.com/termux/termux-app/issues/221).
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1 && mClient.isTerminalViewSelected())
+        if (keyboardVoiceTyping && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            outAttrs.imeOptions |= EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1 && terminalSelected)
             outAttrs.contentMimeTypes = new String[]{"image/png", "image/jpeg", "image/webp"};
 
         return new BaseInputConnection(this, true) {
@@ -396,6 +413,11 @@ public final class TerminalView extends View {
 
             @Override
             public boolean deleteSurroundingText(int leftLength, int rightLength) {
+                // Let the IME edit its uncommitted composition. Sending DEL
+                // here would delete unrelated text already in the terminal.
+                if (keyboardVoiceTyping && getEditable().length() > 0) {
+                    return super.deleteSurroundingText(leftLength, rightLength);
+                }
                 if (TERMINAL_VIEW_KEY_LOGGING_ENABLED) {
                     mClient.logInfo(LOG_TAG, "IME: deleteSurroundingText(" + leftLength + ", " + rightLength + ")");
                 }
@@ -406,6 +428,19 @@ public final class TerminalView extends View {
             }
 
             void sendTextToTerminal(CharSequence text) {
+                if (keyboardVoiceTyping) {
+                    if (inputSession != mTermSession) return;
+                    // IME dictation and pastes may contain multiple words and
+                    // lines. Treat a text batch as literal input, not keys.
+                    String literal = TerminalImeText.asLiteralBatch(text);
+                    if (literal != null) {
+                        if (!literal.isEmpty() && mEmulator != null) {
+                            stopTextSelectionMode();
+                            mEmulator.tryPaste(literal);
+                        }
+                        return;
+                    }
+                }
                 stopTextSelectionMode();
                 final int textLengthInChars = text.length();
                 for (int i = 0; i < textLengthInChars; i++) {
@@ -694,7 +729,7 @@ public final class TerminalView extends View {
     /**
      * Key presses in software keyboards will generally NOT trigger this listener, although some
      * may elect to do so in some situations. Do not rely on this to catch software key presses.
-     * Gboard calls this when shouldEnforceCharBasedInput() is disabled (InputType.TYPE_NULL) instead
+     * In raw mode Gboard calls this with InputType.TYPE_NULL instead
      * of calling commitText(), with deviceId=-1. However, Hacker's Keyboard, OpenBoard, LG Keyboard
      * call commitText().
      *

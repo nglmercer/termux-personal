@@ -186,6 +186,9 @@
                 <string name="termux_soft_keyboard_enabled_off">Soft keyboard will be disabled.</string>
                 <string name="termux_soft_keyboard_enabled_on">Soft keyboard will be enabled. (Default)</string>
 
+                <string name="termux_keyboard_voice_typing_title">Keyboard voice typing</string>
+                <string name="termux_keyboard_voice_typing_summary">Use the microphone on compatible Android keyboards directly in the terminal. Some keyboards may autocorrect commands.</string>
+
                 <!-- Soft Keyboard Only If No Hardware-->
                 <string name="termux_soft_keyboard_enabled_only_if_no_hardware_title">Soft Keyboard Only If No Hardware</string>
                 <string name="termux_soft_keyboard_enabled_only_if_no_hardware_off">Soft keyboard will be enabled even if
@@ -505,12 +508,6 @@
     <string name="compat_network_test">Test example.com</string>
     <string name="compat_network_running">Testing DNS, HTTPS and TCP to example.com. This may take up to 12 seconds.</string>
     <string name="compat_title">Compatibility diagnostics</string>
-    <string name="action_terminal_dictation">Dictate text</string>
-    <string name="terminal_dictation_hint">Tap the microphone on your keyboard, then review the text.</string>
-    <string name="terminal_dictation_insert">Insert text</string>
-    <string name="terminal_dictation_empty">There is no text to insert.</string>
-    <string name="terminal_dictation_session_unavailable">The terminal session could not accept the text.</string>
-    <string name="terminal_dictation_mic_busy">Could not release audio capture. Stop the agent microphone before dictating.</string>
     <string name="compat_audio_title">Audio</string>
     <string name="compat_audio_status">Output: %1$s\nMicrophone: %2$s</string>
     <string name="compat_audio_on">On</string>

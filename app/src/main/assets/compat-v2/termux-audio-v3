@@ -82,7 +82,7 @@ launch_sink() {
     "$limit" 5 "$pulse" --start --use-pid-file=yes --exit-idle-time=-1 \
         --log-target=stderr --fail=yes --high-priority=no --realtime=no -n \
         --load="module-native-protocol-unix socket=$socket" \
-        --load="$1 sink_name=termux_output" </dev/null 8>&- 9>&- &&
+        --load="$1 sink_name=termux_output" --load="module-suspend-on-idle timeout=0" </dev/null 8>&- 9>&- &&
         online && sink_ready
 }
 

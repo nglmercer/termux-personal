@@ -56,35 +56,6 @@ public final class TermuxAudio {
         perform("status");
     }
 
-    /** Give the keyboard exclusive access before opening the text editor. Do not restart capture automatically. */
-    public void prepareForDictation(Runnable ready) {
-        WORKER.execute(() -> {
-            if (!visible) return;
-            boolean released = true;
-            try {
-                releaseMicrophone();
-            } catch (IOException e) {
-                released = false;
-            }
-            // The helper can still confirm that no microphone is active
-            // even if its old lease did not shut down cleanly.
-            if (helper(application).canExecute()) {
-                try {
-                    run(application, "mic-off");
-                    released = true;
-                } catch (IOException e) {
-                    released = false;
-                }
-            }
-            boolean canDictate = released;
-            activity.runOnUiThread(() -> {
-                if (!visible || activity.isFinishing() || activity.isDestroyed()) return;
-                if (canDictate) ready.run();
-                else Toast.makeText(activity, R.string.terminal_dictation_mic_busy, Toast.LENGTH_LONG).show();
-            });
-        });
-    }
-
     public void onMicrophonePermissionResult(boolean granted) {
         if (granted) {
             if (visible) perform("mic-on");
@@ -148,7 +119,7 @@ public final class TermuxAudio {
                 activity.getString(output ? R.string.compat_audio_on :
                     status == null || status.startsWith("output=unavailable") ? R.string.compat_audio_unavailable : R.string.compat_audio_off),
                 activity.getString(mic ? R.string.compat_audio_on : R.string.compat_audio_off));
-            String command = "\"$TERMUX_APP__FILES_DIR/compat-v2/termux-audio-v2\"";
+            String command = "\"$TERMUX_APP__FILES_DIR/compat-v2/termux-audio-v3\"";
             AlertDialog.Builder dialog = new AlertDialog.Builder(activity)
                 .setTitle(R.string.compat_audio_title)
                 .setMessage(state + "\n\n" + activity.getString(R.string.compat_audio_description, command)
@@ -165,7 +136,7 @@ public final class TermuxAudio {
     }
 
     private static File helper(Context context) {
-        return new File(context.getFilesDir(), "compat-v2/termux-audio-v2");
+        return new File(context.getFilesDir(), "compat-v2/termux-audio-v3");
     }
 
     private void openMicrophone() throws IOException {
