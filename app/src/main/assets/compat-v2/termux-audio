@@ -1,0 +1,172 @@
+#!/system/bin/sh
+# An opt-in PulseAudio instance for native Termux programs. No X, proot or TCP.
+set -eu
+umask 077
+
+fail() { printf 'termux-audio: %s\n' "$*" >&2; exit 1; }
+usage() { printf '%s\n' 'Usage: termux-audio start|status|stop|env'; }
+
+[ "$#" -eq 1 ] || { usage >&2; exit 2; }
+case "$1" in
+    -h|--help) usage; exit 0 ;;
+    start|status|stop|env|mic-session|mic-off) ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+prefix=${PREFIX:-/data/data/com.termux/files/usr}
+files=${TERMUX_APP__FILES_DIR:-${prefix%/*}}
+runtime=$files/termux-audio
+# Also suitable for shell exports and PulseAudio's module-argument parser.
+case "$runtime" in /*) ;; *) fail 'The app files directory must be absolute.' ;; esac
+case "$runtime" in *[!a-zA-Z0-9_./-]*) fail 'Invalid app files directory.' ;; esac
+socket=$runtime/native
+[ "${#socket}" -lt 108 ] || fail 'The PulseAudio socket path is too long.'
+server=unix:$socket
+
+if [ "$1" = env ]; then
+    printf 'export PULSE_SERVER=%s\n' "$server"
+    exit 0
+fi
+
+pulse=$prefix/bin/pulseaudio
+ctl=$prefix/bin/pactl
+lock=$prefix/bin/flock
+limit=$prefix/bin/timeout
+sdk=0
+[ ! -x /system/bin/getprop ] || sdk=$(/system/bin/getprop ro.build.version.sdk 2>/dev/null || :)
+case "$sdk" in ''|*[!0-9]*) sdk=0 ;; esac
+
+if [ ! -d "$runtime" ] && [ ! -L "$runtime" ]; then
+    case "$1" in
+        status) printf 'output=off\nmicrophone=off\n'; exit 0 ;;
+        stop|mic-off) exit 0 ;;
+    esac
+    mkdir -m 700 "$runtime" 2>/dev/null || [ -d "$runtime" ] || fail 'Cannot create the private audio directory.'
+fi
+[ ! -L "$runtime" ] && [ -O "$runtime" ] && [ "$(stat -c '%a' "$runtime")" = 700 ] ||
+    fail 'The audio directory must be private, owned by Termux, and not a symlink.'
+
+[ -x "$pulse" ] && [ -x "$ctl" ] && [ -x "$lock" ] && [ -x "$limit" ] ||
+    fail 'Install dependencies with: pkg install pulseaudio util-linux coreutils'
+[ ! -L "$runtime/lock" ] || fail 'Unexpected symlink in the audio directory.'
+exec 9>"$runtime/lock"
+"$lock" -w 8 -x 9 || fail 'The audio service is busy; try again.'
+
+# Neither consult nor shut down the user's existing PulseAudio instance.
+unset PULSE_SERVER PULSE_RUNTIME_PATH PULSE_STATE_PATH PULSE_CONFIG_PATH PULSE_COOKIE PULSE_SINK PULSE_SOURCE
+export PULSE_RUNTIME_PATH="$runtime" PULSE_STATE_PATH="$runtime"
+# No daemon or helper inherits the state or capture lease locks.
+pactl() { "$limit" 2 "$ctl" --server="$server" "$@" </dev/null 8>&- 9>&-; }
+online() { [ -S "$socket" ] && pactl info >/dev/null 2>&1; }
+sink_ready() {
+    entries=$(pactl list short sinks) || return 1
+    printf '%s\n' "$entries" | awk '$2 == "termux_output" { found=1 } END { exit !found }'
+}
+microphone_module() {
+    entries=$(pactl list short modules) || return 2
+    printf '%s\n' "$entries" |
+        awk '$2 == "module-sles-source" && (" " $0 " ") ~ /[[:space:]]source_name=termux_mic[[:space:]]/ { print $1 }'
+}
+microphone_ready() {
+    entries=$(pactl list short sources) || return 1
+    printf '%s\n' "$entries" | awk '$2 == "termux_mic" { found=1 } END { exit !found }'
+}
+
+launch_sink() {
+    # -n avoids $HOME/default.pa (including possible TCP listeners). Real sink
+    # failures are not masked by an always/null sink.
+    "$limit" 5 "$pulse" --start --use-pid-file=yes --exit-idle-time=-1 \
+        --log-target=stderr --fail=yes --high-priority=no --realtime=no -n \
+        --load="module-native-protocol-unix socket=$socket" \
+        --load="$1 sink_name=termux_output" </dev/null 8>&- 9>&- &&
+        online && sink_ready
+}
+
+start_output() {
+    if online; then
+        sink_ready || fail 'Local PulseAudio is running without a usable Android output.'
+        return
+    fi
+    # Try AAudio only on Android API 26+ when the package actually includes it.
+    if [ "$sdk" -ge 26 ] && [ -f "$prefix/lib/pulseaudio/modules/module-aaudio-sink.so" ]; then
+        if launch_sink module-aaudio-sink; then return; fi
+        online && fail 'AAudio server started without a usable output. Run termux-audio stop first.'
+    fi
+    launch_sink module-sles-sink || fail 'Unable to start a real Android audio output (AAudio/OpenSL ES).'
+}
+
+stop_output() {
+    if online; then
+        pactl exit || fail 'Could not stop the local audio server.'
+        tries=20
+        while [ -S "$socket" ] && [ "$tries" -gt 0 ]; do
+            sleep 0.1
+            tries=$((tries - 1))
+        done
+        [ ! -S "$socket" ] || fail 'The local audio server did not stop.'
+    elif [ -S "$socket" ]; then
+        fail 'The local audio socket did not respond; no other daemon was signaled.'
+    fi
+}
+
+stop_microphone() {
+    if ! online; then
+        [ ! -S "$socket" ] || fail 'Could not check whether the microphone stopped.'
+        return
+    fi
+    modules=$(microphone_module) || fail 'Could not inspect microphone modules.'
+    for id in $modules; do
+        case "$id" in ''|*[!0-9]*) fail 'Invalid microphone module id.' ;; esac
+        pactl unload-module "$id" || fail 'Could not unload the microphone.'
+    done
+    entries=$(pactl list short sources) || fail 'Could not verify microphone release.'
+    if printf '%s\n' "$entries" | awk '$2 == "termux_mic" { found=1 } END { exit !found }'; then
+        fail 'The microphone source still exists.'
+    fi
+}
+
+case "$1" in
+    start) start_output; printf 'output=on\n' ;;
+    status)
+        if ! online; then
+            [ ! -S "$socket" ] || fail 'The local audio server did not respond.'
+            printf 'output=off\nmicrophone=off\n'; exit 0
+        fi
+        if sink_ready; then printf 'output=on\n'; else printf 'output=unavailable\n'; fi
+        if microphone_ready; then printf 'microphone=on\n'; else printf 'microphone=off\n'; fi
+        ;;
+    stop) stop_output; printf 'output=off\nmicrophone=off\n' ;;
+    # Internal IPC with the Android activity. The activity owns stdin; EOF
+    # also releases the mic on process death, not just on a UI lifecycle callback.
+    mic-session)
+        [ ! -L "$runtime/mic.lock" ] || fail 'Unexpected symlink in the audio directory.'
+        exec 8>"$runtime/mic.lock"
+        "$lock" -n -x 8 || fail 'There is already an active microphone session.'
+        start_output
+        # Install cleanup before requesting the source. If loading times out
+        # after the server created it, we still try to unload it or shut down.
+        cleanup_mic() {
+            rc=$?
+            trap - EXIT
+            if { [ -e "/proc/$$/fd/9" ] || { exec 9>"$runtime/lock" && "$lock" -w 8 -x 9; }; }; then
+                (stop_microphone) || stop_output || rc=1
+            else
+                stop_output || rc=1
+            fi
+            exit "$rc"
+        }
+        trap 'exit 0' HUP INT TERM
+        trap cleanup_mic EXIT
+        if ! microphone_ready; then
+            pactl load-module module-sles-source source_name=termux_mic channels=1 rate=48000 >/dev/null ||
+                fail 'Could not open the microphone. Grant microphone permission from Termux Audio while it is visible.'
+            microphone_ready || fail 'Android did not expose a microphone source.'
+        fi
+        pactl set-default-source termux_mic || fail 'Could not select the microphone.'
+        exec 9>&-
+        # No commands are accepted on stdin. Its lifetime is the only signal.
+        printf 'microphone=on\n'
+        while IFS= read -r ignored; do :; done
+        ;;
+    mic-off) stop_microphone; printf 'microphone=off\n' ;;
+esac

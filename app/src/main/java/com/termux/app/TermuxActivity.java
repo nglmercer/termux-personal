@@ -34,6 +34,7 @@ import android.widget.RelativeLayout;
 import android.widget.Toast;
 
 import com.termux.R;
+import com.termux.app.compat.audio.TermuxAudio;
 import com.termux.app.control.ControlCore;
 import com.termux.app.monitor.ProcessSnapshot;
 import com.termux.app.monitor.ProcessTable;
@@ -174,6 +175,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
      * time, so if the session causing a change is not in the foreground it should probably be treated as background.
      */
     private boolean mIsVisible;
+    private TermuxAudio mAudio;
 
     /**
      * If onResume() was called after onCreate().
@@ -354,6 +356,9 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         if (mIsInvalidState) return;
 
+        if (mAudio == null) mAudio = new TermuxAudio(this);
+        mAudio.onStart();
+
         mIsVisible = true;
 
         if (mTermuxTerminalSessionActivityClient != null)
@@ -478,6 +483,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         super.onStop();
 
         Logger.logDebug(LOG_TAG, "onStop");
+        if (mAudio != null) mAudio.onStop();
 
         if (mIsInvalidState) return;
 
@@ -1445,12 +1451,13 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
     private void showCompatibilityMenu() {
-        CharSequence[] actions = {getString(R.string.compat_overview_title), getString(R.string.compat_network_title), getString(R.string.compat_runtime_title), getString(R.string.compat_auth_title)};
+        CharSequence[] actions = {getString(R.string.compat_overview_title), getString(R.string.compat_network_title), getString(R.string.compat_runtime_title), getString(R.string.compat_auth_title), getString(R.string.compat_audio_title)};
         new AlertDialog.Builder(this).setTitle(R.string.compat_title).setItems(actions, (dialog, which) -> {
             if (which == 0) showCompatibilityOverview();
             else if (which == 1) showCompatibilityNetwork();
             else if (which == 2) showExecutableInspector();
-            else showCompatibilityAuthentication();
+            else if (which == 3) showCompatibilityAuthentication();
+            else if (mAudio != null) mAudio.show();
         }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
@@ -2118,6 +2125,10 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         Logger.logVerbose(LOG_TAG, "onRequestPermissionsResult: requestCode: " + requestCode + ", permissions: "  + Arrays.toString(permissions) + ", grantResults: "  + Arrays.toString(grantResults));
+        if (requestCode == TermuxAudio.REQUEST_MICROPHONE && mAudio != null) {
+            mAudio.onMicrophonePermissionResult(grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED);
+            return;
+        }
         if (requestCode == PermissionUtils.REQUEST_GRANT_STORAGE_PERMISSION) {
             requestStoragePermission(true);
         }

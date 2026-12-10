@@ -29,6 +29,7 @@ public final class WebCommandShim {
     public static synchronized Status ensureRuntimeAdapter(Context context) { return ensureAsset(context, "termux-run-clean"); }
     public static synchronized Status ensureRuntimeAdapterV2(Context context) { return ensureAsset(context, "compat-v2", "termux-run-clean"); }
     public static synchronized Status ensureGlibcRunnerV2(Context context) { return ensureAsset(context, "compat-v2", "termux-glibc-run"); }
+    public static synchronized Status ensureAudio(Context context) { return ensureAsset(context, "compat-v2", "termux-audio"); }
     private static Status ensureAsset(Context context, String name) {
         return ensureAsset(context, DIRECTORY, name);
     }
@@ -43,7 +44,7 @@ public final class WebCommandShim {
     }
     static Status install(File filesDir, String directoryName, String name, byte[] expected) {
         boolean supported = (DIRECTORY.equals(directoryName) && (NAME.equals(name) || "termux-compat".equals(name) || "termux-run-clean".equals(name))) ||
-            ("compat-v2".equals(directoryName) && ("termux-run-clean".equals(name) || "termux-compat".equals(name) || "termux-glibc-run".equals(name)));
+            ("compat-v2".equals(directoryName) && ("termux-run-clean".equals(name) || "termux-compat".equals(name) || "termux-glibc-run".equals(name) || "termux-audio".equals(name)));
         if (filesDir == null || !supported || expected == null || expected.length == 0 || expected.length > MAX_BYTES) return Status.UNAVAILABLE;
         File directory = new File(filesDir, directoryName);
         try {
