@@ -11,6 +11,7 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ListView;
 import android.widget.Toast;
@@ -67,6 +68,7 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
     private boolean mShowSoftKeyboardWithDelayOnce;
 
     private boolean mTerminalCursorBlinkerStateAlreadySet;
+    private boolean mKeyboardVoiceTypingEnabled;
 
     private List<KeyboardShortcut> mSessionShortcuts;
 
@@ -91,6 +93,7 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
      * Should be called when mActivity.onCreate() is called
      */
     public void onCreate() {
+        mKeyboardVoiceTypingEnabled = shouldAllowKeyboardVoiceTyping();
         onReloadProperties();
 
         mActivity.getTerminalView().setTextSize(mActivity.getPreferences().getFontSize());
@@ -115,6 +118,14 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
      * Should be called when mActivity.onResume() is called
      */
     public void onResume() {
+        boolean enabled = shouldAllowKeyboardVoiceTyping();
+        if (enabled != mKeyboardVoiceTypingEnabled) {
+            mKeyboardVoiceTypingEnabled = enabled;
+            InputMethodManager manager = (InputMethodManager) mActivity.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (manager != null && mActivity.getTerminalView().hasFocus()) {
+                manager.restartInput(mActivity.getTerminalView());
+            }
+        }
         // Show the soft keyboard if required
         setSoftKeyboardState(true, mActivity.isActivityRecreated());
 
@@ -219,6 +230,11 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
     @Override
     public boolean shouldEnforceCharBasedInput() {
         return mActivity.getProperties().isEnforcingCharBasedInput();
+    }
+
+    @Override
+    public boolean shouldAllowKeyboardVoiceTyping() {
+        return mActivity.getPreferences().isKeyboardVoiceTypingEnabled();
     }
 
     @Override

@@ -16,6 +16,11 @@
             app:summaryOn="@string/termux_soft_keyboard_enabled_only_if_no_hardware_on"
             app:title="@string/termux_soft_keyboard_enabled_only_if_no_hardware_title" />
 
+        <SwitchPreferenceCompat
+            app:key="keyboard_voice_typing"
+            app:title="@string/termux_keyboard_voice_typing_title"
+            app:summary="@string/termux_keyboard_voice_typing_summary" />
+
     </PreferenceCategory>
 
 </PreferenceScreen>

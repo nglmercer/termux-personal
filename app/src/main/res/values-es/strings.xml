@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="termux_keyboard_voice_typing_title">Dictado del teclado</string>
+    <string name="termux_keyboard_voice_typing_summary">Usa el micrófono de teclados Android compatibles directamente en la terminal. Algunos teclados pueden autocorregir comandos.</string>
+</resources>

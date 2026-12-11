@@ -175,3 +175,9 @@ Android HTTPS diagnostics classify typed certificate-path and peer-verification 
 `LocalTlsInstrumentedTest` adds a real loopback HTTPS server for Android test runs. Its two isolated client trust stores distinguish a trusted HTTP 403 response from an unrelated untrusted certificate; it does not alter system, user, or production-app trust. The test certificate and private key are public test fixtures packaged only in the instrumentation APK, never credentials. The server certificate is valid from 2026-11-04 to 2046-10-30 UTC; a device clock outside that interval can make the trusted case fail. The APK and fixture packaging have been verified on the host, but the test has not run on Android and does not compare the system, user-installed, or Termux CA stores.
 
 See [TLS diagnostics and per-process CA configuration](tls.md) for tool-specific examples and the limits of the separate Android and CLI observations.
+
+## Local audio
+
+See [local audio](audio.md) for opt-in playback and microphone input without X11.
+
+For OpenCode installation and update paths, see [updating OpenCode](opencode.md).
