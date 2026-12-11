@@ -322,6 +322,7 @@ public final class TerminalView extends View {
         final TerminalSession inputSession = mTermSession;
         if (keyboardVoiceTyping) {
             // TYPE_NULL and password editors disable the mic in common IMEs.
+            // Gboard also disables dictation when the editor requests incognito mode.
             // Request no autocorrection; the keyboard ultimately decides whether to honor it.
             outAttrs.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
         } else if (terminalSelected) {
@@ -352,8 +353,6 @@ public final class TerminalView extends View {
         // Note that IME_ACTION_NONE cannot be used as that makes it impossible to input newlines using the on-screen
         // keyboard on Android TV (see https://github.com/termux/termux-app/issues/221).
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN;
-        if (keyboardVoiceTyping && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            outAttrs.imeOptions |= EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1 && terminalSelected)
             outAttrs.contentMimeTypes = new String[]{"image/png", "image/jpeg", "image/webp"};
 

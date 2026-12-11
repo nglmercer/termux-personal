@@ -1,7 +1,6 @@
 package com.termux.app.terminal.io;
 
 import android.content.Context;
-import android.os.Build;
 import android.text.InputType;
 import android.view.inputmethod.EditorInfo;
 
@@ -16,7 +15,6 @@ import org.junit.runner.RunWith;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
 
 @RunWith(AndroidJUnit4.class)
 public class TerminalKeyboardVoiceTypingInstrumentedTest {
@@ -41,9 +39,7 @@ public class TerminalKeyboardVoiceTypingInstrumentedTest {
             EditorInfo voice = new EditorInfo();
             assertNotNull(view.onCreateInputConnection(voice));
             assertEquals(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, voice.inputType);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                assertTrue((voice.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0);
-            }
+            assertEquals(EditorInfo.IME_FLAG_NO_FULLSCREEN, voice.imeOptions);
         });
     }
 }

@@ -187,7 +187,7 @@
                 <string name="termux_soft_keyboard_enabled_on">Soft keyboard will be enabled. (Default)</string>
 
                 <string name="termux_keyboard_voice_typing_title">Keyboard voice typing</string>
-                <string name="termux_keyboard_voice_typing_summary">Use the microphone on compatible Android keyboards directly in the terminal. Some keyboards may autocorrect commands.</string>
+                <string name="termux_keyboard_voice_typing_summary">Use the microphone on compatible keyboards in the terminal. Your keyboard may learn from what you type or autocorrect commands.</string>
 
                 <!-- Soft Keyboard Only If No Hardware-->
                 <string name="termux_soft_keyboard_enabled_only_if_no_hardware_title">Soft Keyboard Only If No Hardware</string>
