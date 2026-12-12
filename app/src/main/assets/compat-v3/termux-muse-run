@@ -1,0 +1,25 @@
+#!/system/bin/sh
+# Invoked by the app's exec shim for the binary selected by Meta's Muse launcher.
+prefix=${PREFIX:-/data/data/com.termux/files/usr}
+program=$1
+shift
+
+export TERMUX_MUSE_NATIVE=1
+case "${1-}" in
+    --version|-V) exec "$program" "$@" ;;
+esac
+
+if [ ! -x "$prefix/bin/proot" ]; then
+    printf '%s\n' 'Muse Code needs PRoot on Android. Installing the Termux proot package.' >&2
+    apt="$prefix/bin/apt-get"
+    if ! "$apt" -o DPkg::Lock::Timeout=60 install -y proot >&2; then
+        "$apt" update >&2 &&
+            "$apt" -o DPkg::Lock::Timeout=60 install -y proot >&2
+    fi
+    if [ ! -x "$prefix/bin/proot" ]; then
+        printf '%s\n' 'Muse Code could not install PRoot. Check the Termux package repository and retry.' >&2
+        exit 1
+    fi
+fi
+
+exec "${0%/*}/termux-glibc-run" --linux-root -- "$program" "$@"

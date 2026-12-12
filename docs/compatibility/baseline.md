@@ -74,10 +74,12 @@ Statically linked Linux executables cannot be affected by `LD_PRELOAD`, so the e
 
 The first form uses the literal path; the second resolves the name through `PATH` before invoking proot and requires an absolute result. The helper requires the installed `proot` package, a readable `$PREFIX/etc/resolv.conf`, `$PREFIX/etc/hosts`, and the `$PREFIX/tmp` directory. For the selected command and its children it binds the Termux resolver file to `/etc/resolv.conf`, the hosts file to `/etc/hosts`, and the Termux temporary directory to `/tmp`. When `SSL_CERT_FILE` is unset, it also requires `$PREFIX/etc/tls/cert.pem`, selects that bundle for the child, and binds it to several common Linux CA-file paths (`/etc/ssl/certs/ca-certificates.crt`, `/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem`, `/etc/pki/tls/certs/ca-bundle.crt`, `/etc/ssl/ca-bundle.pem`, `/etc/pki/tls/cacert.pem`, and `/etc/ssl/cert.pem`). An existing `SSL_CERT_FILE`, including an empty value, is preserved and disables those bundle bindings. No shell profile, package file, or persistent resolver/trust configuration is modified. The bindings are path translations, not additional Android privileges; a child that writes to those paths writes to the bound Termux files subject to normal permissions.
 
-Programs that need to open the root directory can opt into a readable temporary Linux root. For example, run the installed Muse Code launcher from your project directory:
+Muse Code's official launcher works with the regular `muse` command in a Termux session. Termux recognizes the launcher's versioned binary and uses PRoot with a readable Linux root automatically. On first use, it installs PRoot from the configured Termux repositories if needed. A version check runs without provisioning PRoot.
+
+Other programs that need to open the root directory can opt into the same readable temporary Linux root:
 
 ```sh
-"$TERMUX_APP__FILES_DIR/compat-v3/termux-glibc-run" --linux-root -- "$HOME/.local/bin/muse"
+"$TERMUX_APP__FILES_DIR/compat-v3/termux-glibc-run" --linux-root -- /path/to/static-program [arguments]
 ```
 
 The option keeps the working directory, executable directory, and Termux home and prefix available to the child. It maps Termux executables at `/bin` and `/usr/bin` for Linux launcher scripts. PRoot translates paths under the app's existing permissions.

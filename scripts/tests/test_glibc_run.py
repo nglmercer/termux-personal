@@ -172,6 +172,38 @@ class GlibcRunTest(unittest.TestCase):
         result = self.run_adapter(str(self.program), env=dict(self.env, FAKE_PROOT_EXIT="37"))
         self.assertEqual(37, result.returncode)
 
+    def test_muse_provisions_proot_once_and_preserves_arguments(self):
+        runner = self.root / "termux-muse-run"
+        runner.write_bytes(SCRIPT.with_name(runner.name).read_bytes())
+        adapter = self.root / SCRIPT.name
+        adapter.write_text("#!/bin/sh\nprintf '%s\\n' \"$TERMUX_MUSE_NATIVE\" \"$@\"\n")
+        adapter.chmod(0o700)
+        proot = self.prefix / "bin/proot"
+        proot.unlink()
+        apt = self.prefix / "bin/apt-get"
+        apt.write_text("#!/bin/sh\n"
+                       "echo \"$*\" >> \"$FAKE_PROOT_LOG\"\n"
+                       "case \"$1\" in\n"
+                       "  update) touch \"$PREFIX/updated\" ;;\n"
+                       "  -o) test -f \"$PREFIX/updated\" || exit 1\n"
+                       "      cp /bin/true \"$PREFIX/bin/proot\" ;;\n"
+                       "esac\n")
+        apt.chmod(0o700)
+
+        def run_muse(*args):
+            return subprocess.run(["/bin/sh", str(runner), str(self.program), *args],
+                                  env=self.env, capture_output=True, text=True, check=True)
+
+        run_muse("--version")
+        self.assertFalse(self.log.exists())
+        for _ in range(2):
+            result = run_muse("exec", "literal space")
+            self.assertEqual(["1", "--linux-root", "--", str(self.program), "exec", "literal space"],
+                             result.stdout.splitlines())
+        self.assertEqual(["-o DPkg::Lock::Timeout=60 install -y proot", "update",
+                          "-o DPkg::Lock::Timeout=60 install -y proot"],
+                         self.log.read_text().splitlines())
+
 
 if __name__ == "__main__":
     unittest.main()

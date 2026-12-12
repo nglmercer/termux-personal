@@ -4,8 +4,8 @@
  * Prebuilt Linux programs are usually linked against glibc and name /lib/ld-linux-*.so as their ELF
  * interpreter, which does not exist on Android, so the kernel reports "not found". Termux's glibc-runner
  * package provides glibc and its loader under $PREFIX/glibc. This library intercepts execve and, for a
- * glibc program, executes that loader with the program as an argument instead. Nothing else changes:
- * scripts and bionic programs pass straight through.
+ * glibc program, executes that loader with the program as an argument instead. The Android side
+ * also recognizes Muse Code's versioned binary when it is launched by Meta's release launcher.
  *
  * The same source is built twice. TERMUX_GLIBC_SIDE=0 is preloaded into bionic processes before
  * termux-exec and hands every non-glibc exec to the next execve (termux-exec), which keeps its shebang and
@@ -315,6 +315,50 @@ static long exec_bionic(const char *path, char *const argv[], char *const envp[]
 }
 #endif
 
+#if !TERMUX_GLIBC_SIDE
+/* PRoot and debuggers already trace the process. Do not start a second tracer. */
+static int is_untraced(void) {
+    char status[1024];
+    long fd = sys4(NR_openat, AT_FDCWD, (long) "/proc/self/status", O_RDONLY_CLOEXEC, 0);
+    if (fd < 0) return 0;
+    long got = sys3(NR_read, fd, (long) status, sizeof(status) - 1);
+    sys3(NR_close, fd, 0, 0);
+    if (got <= 0) return 0;
+    status[got] = 0;
+    for (const char *line = status; *line; line++) {
+        if (starts(line, "TracerPid:\t")) return starts(line, "TracerPid:\t0\n");
+        while (*line && *line != '\n') line++;
+        if (!*line) break;
+    }
+    return 0;
+}
+
+static int muse_runner_for(const char *path, char *runner, char *const envp[]) {
+    if (*path != '/' || !env_get(envp, "MUSE_RELEASE_INFO") ||
+        env_get(envp, "TERMUX_MUSE_NATIVE")) return 0;
+    const char *base = path;
+    for (const char *c = path; *c; c++) if (*c == '/') base = c + 1;
+    if (!starts(base, "muse-bin-") || base[9] < '0' || base[9] > '9') return 0;
+    const char *files = env_get(envp, "TERMUX_APP__FILES_DIR");
+    if (!files || *files != '/' || !is_untraced()) return 0;
+    if (put(runner, put(runner, 0, MAX_PATH, files), MAX_PATH, "/compat-v3/termux-muse-run") < 0) return 0;
+    return sys4(NR_faccessat, AT_FDCWD, (long) runner, X_OK, 0) == 0;
+}
+
+static long exec_muse(const char *runner, const char *path, char *const argv[], char *const envp[]) {
+    char *args[MAX_ARGS];
+    int count = 0;
+    args[count++] = (char *) runner;
+    args[count++] = (char *) path;
+    if (argv && argv[0]) for (int i = 1; argv[i]; i++) {
+        if (count >= MAX_ARGS - 1) return -7; /* E2BIG */
+        args[count++] = argv[i];
+    }
+    args[count] = 0;
+    return exec_next(runner, args, envp);
+}
+#endif
+
 __attribute__((visibility("default"))) int execve(const char *path, char *const argv[], char *const envp[]) {
     char loader[MAX_PATH];
     if (!path) return (int) fail(exec_next(path, argv, envp));
@@ -331,6 +375,7 @@ __attribute__((visibility("default"))) int execve(const char *path, char *const 
     if (glibc_loader_for(path, loader)) return (int) fail(exec_glibc(loader, path, argv, envp));
     return (int) fail(exec_bionic(path, argv, envp));
 #else
+    if (muse_runner_for(path, loader, envp)) return (int) fail(exec_muse(loader, path, argv, envp));
     if (glibc_loader_for(path, loader)) return (int) fail(exec_glibc(loader, path, argv, envp));
     return (int) fail(exec_next(path, argv, envp));
 #endif
