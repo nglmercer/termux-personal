@@ -3,8 +3,10 @@
 Audio works independently of Termux:X11, WebView, or proot. Native tools use
 PulseAudio through a private Unix socket; there is no TCP listener. The
 service uses Android AAudio for playback on API 26+ when available and OpenSL
-ES otherwise. The microphone is a separate OpenSL ES source. Neither is
-started when Termux launches.
+ES otherwise. Termux starts private output when it opens if PulseAudio is
+installed. **Stop audio** keeps automatic output off until you start it again.
+The microphone is a separate OpenSL ES source and opens through the app's
+microphone control.
 
 ## Start and connect
 
@@ -15,7 +17,7 @@ started when Termux launches.
 3. In each shell that should use this server, run:
 
    ```sh
-   audio="$TERMUX_APP__FILES_DIR/compat-v2/termux-audio-v3"
+   audio="$TERMUX_APP__FILES_DIR/compat-v2/termux-audio-v5"
    eval "$("$audio" env)"
    "$audio" status
    ```
@@ -33,19 +35,25 @@ browser permissions, echo cancellation, or device-specific routing controls.
 
 ## Keyboard dictation and agent microphones
 
-- **The keyboard's own microphone:** Enable **Settings → Termux → Terminal
-  I/O → Keyboard voice typing**, then return to the terminal and use your
-  keyboard's microphone as usual. This opts into Android text input instead
-  of the default raw terminal input. No Termux dictation button, transcription
-  service, or Termux microphone permission is required for this path. The
-  keyboard must offer voice typing and have its own microphone permission.
-  Termux requests no autocorrection, but not every keyboard honors it. Turn
-  this setting off to restore the previous keyboard behavior.
+- **Muse Voice shortcut:** Hold **Alt+V** in the extra-keys bar. The preset
+  sends keyboard press and release events when the terminal program requests
+  them. Muse Code handles capture and transcription when its build supports
+  voice. To add the preset to a custom layout, select `VOICE` in the extra-keys
+  editor.
+  On Muse Code 1.4.28 for Linux ARM64, the composer can show voice as ready
+  and still report a build-specific microphone error when recording is requested.
+  On the tested Android device, that error appeared without a new Android
+  microphone access. The same release successfully transcribed a synthetic WAV
+  through its file-based command.
+- **The keyboard's own microphone:** Use the microphone on a compatible keyboard
+  with its own microphone permission. **Settings → Termux → Terminal I/O → Keyboard
+  voice typing** enables compatible keyboard dictation by default. Turn it off
+  to restore raw terminal input.
 - **The agent's own voice mode:** Enable the microphone in **Diagnostics →
   Compatibility → Audio**. Run a tool that supports PulseAudio with:
 
    ```sh
-   "$TERMUX_APP__FILES_DIR/compat-v2/termux-audio-v3" run -- your-agent
+   "$TERMUX_APP__FILES_DIR/compat-v2/termux-audio-v5" run -- your-agent
    ```
 
   Use the agent's own voice control. This selects Termux's local audio devices

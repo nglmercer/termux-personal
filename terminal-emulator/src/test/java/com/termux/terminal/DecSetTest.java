@@ -15,6 +15,39 @@ package com.termux.terminal;
  */
 public class DecSetTest extends TerminalTestCase {
 
+    public void testKeyboardEventReportingIsScopedToScreenAndStack() {
+        withTerminalSized(3, 3);
+        assertFalse(mTerminal.isKeyEventReportingRequested());
+        enterString("\033[>3u");
+        assertTrue(mTerminal.isKeyEventReportingRequested());
+        enterString("\033[>1u");
+        assertFalse(mTerminal.isKeyEventReportingRequested());
+        enterString("\033[<u");
+        assertTrue(mTerminal.isKeyEventReportingRequested());
+        enterString("\033[?1049h");
+        assertFalse(mTerminal.isKeyEventReportingRequested());
+        enterString("\033[>2u\033[?1049l");
+        assertTrue(mTerminal.isKeyEventReportingRequested());
+        enterString("\033[<2u");
+        assertFalse(mTerminal.isKeyEventReportingRequested());
+        enterString("\033[?1049h");
+        assertTrue(mTerminal.isKeyEventReportingRequested());
+        enterString("\033c");
+        assertFalse(mTerminal.isKeyEventReportingRequested());
+    }
+
+    public void testAltVPresetSendsSeparateEventsOnlyWhenRequested() {
+        withTerminalSized(3, 3);
+        assertFalse(mTerminal.sendAltVPress());
+        assertEquals("\033v", mOutput.getOutputAndClear());
+
+        enterString("\033[>3u");
+        assertTrue(mTerminal.sendAltVPress());
+        assertEquals("\033[118;3:1u", mOutput.getOutputAndClear());
+        mTerminal.sendAltVRelease();
+        assertEquals("\033[118;3:3u", mOutput.getOutputAndClear());
+    }
+
 	/** DECSET 25, DECTCEM, controls visibility of the cursor. */
 	public void testEnableDisableCursor() {
 		withTerminalSized(3, 3);

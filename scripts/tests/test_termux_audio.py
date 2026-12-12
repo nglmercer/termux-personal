@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import unittest
 
-HELPER = Path(__file__).resolve().parents[2] / "app/src/main/assets/compat-v2/termux-audio-v3"
+HELPER = Path(__file__).resolve().parents[2] / "app/src/main/assets/compat-v2/termux-audio-v5"
 
 PULSE = r"""#!/bin/sh
 set -eu
@@ -128,6 +128,12 @@ class TermuxAudioTest(unittest.TestCase):
         self.invoke("stop")
         self.invoke("stop")
         self.assertFalse(self.socket.exists())
+
+    def test_unresponsive_socket_has_a_recoverable_status(self):
+        self.seed_endpoint()
+        self.assertEqual(self.invoke("status").stdout, "output=unavailable\nmicrophone=off\n")
+        self.assertEqual(self.invoke("start").stdout, "output=on\n")
+        self.assertEqual(self.invoke("status").stdout, "output=on\nmicrophone=off\n")
 
     def test_microphone_lease_ignores_monitor_and_releases_on_eof(self):
         self.seed_endpoint()

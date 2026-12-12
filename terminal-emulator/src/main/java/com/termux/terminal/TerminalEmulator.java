@@ -171,6 +171,10 @@ public final class TerminalEmulator {
     private static final int ESC_CSI_UNSUPPORTED_PARAMETER_BYTE = 22;
     /** Escape processing: ESC [ <parameter bytes> <intermediate bytes> */
     private static final int ESC_CSI_UNSUPPORTED_INTERMEDIATE_BYTE = 23;
+    private static final int ESC_CSI_LESSTHAN = 24;
+    private static final int KEY_EVENT_REPORTING = 2;
+    private final int[] mMainKeyEventModes = new int[16];
+    private final int[] mAltKeyEventModes = new int[16];
 
     /** The number of parameter arguments including colon separated sub-parameters. */
     private static final int MAX_ESCAPE_PARAMETERS = 32;
@@ -900,6 +904,18 @@ public final class TerminalEmulator {
                         break;
                     case ESC_CSI_BIGGERTHAN:
                         doCsiBiggerThan(b);
+                        break;
+                    case ESC_CSI_LESSTHAN:
+                        if (b == 'u') {
+                            int[] modes = keyEventModes();
+                            int count = Math.min(modes.length, Math.max(1, getArg0(1)));
+                            System.arraycopy(modes, count, modes, 0, modes.length - count);
+                            java.util.Arrays.fill(modes, modes.length - count, modes.length, 0);
+                        } else if (b >= '0' && b <= '9') {
+                            parseArg(b);
+                        } else {
+                            doCsiUnsupportedParameterOrIntermediateByte(b);
+                        }
                         break;
                     case ESC_CSI_DOLLAR:
                         boolean originMode = isDecsetInternalBitSet(DECSET_BIT_ORIGIN_MODE);
@@ -1887,6 +1903,12 @@ public final class TerminalEmulator {
 
     private void doCsiBiggerThan(int b) {
         switch (b) {
+            case 'u': {
+                int[] modes = keyEventModes();
+                System.arraycopy(modes, 0, modes, 1, modes.length - 1);
+                modes[0] = getArg0(0) & KEY_EVENT_REPORTING;
+                break;
+            }
             case 'c': // "${CSI}>c" or "${CSI}>c". Secondary Device Attributes (DA2).
                 // Originally this was used for the terminal to respond with "identification code, firmware version level,
                 // and hardware options" (http://vt100.net/docs/vt510-rm/DA2), with the first "41" meaning the VT420
@@ -2307,6 +2329,8 @@ public final class TerminalEmulator {
                 continueSequence(ESC_CSI_BIGGERTHAN);
                 break;
             case '<': // "Esc [ <" -- start of a private parameter byte
+                continueSequence(ESC_CSI_LESSTHAN);
+                break;
             case '=': // "Esc [ =" -- start of a private parameter byte
                 continueSequence(ESC_CSI_UNSUPPORTED_PARAMETER_BYTE);
                 break;
@@ -3484,6 +3508,8 @@ public final class TerminalEmulator {
 
     /** Reset terminal state so user can interact with it regardless of present state. */
     public void reset() {
+        java.util.Arrays.fill(mMainKeyEventModes, 0);
+        java.util.Arrays.fill(mAltKeyEventModes, 0);
         setCursorStyle();
         mArgIndex = 0;
         mContinueSequence = false;
@@ -3517,6 +3543,26 @@ public final class TerminalEmulator {
         clearTerminalControlArgs();
         clearOscTypeVariables();
         mITermImage = null;
+    }
+
+    private int[] keyEventModes() {
+        return mScreen == mAltBuffer ? mAltKeyEventModes : mMainKeyEventModes;
+    }
+
+    /** Whether the current screen requested explicit press and release events. */
+    public boolean isKeyEventReportingRequested() {
+        return keyEventModes()[0] != 0;
+    }
+
+    /** Sends Alt+V and returns whether its release should be sent later. */
+    public boolean sendAltVPress() {
+        if (isKeyEventReportingRequested()) return mSession.tryWrite("\033[118;3:1u");
+        mSession.tryWrite("\033v");
+        return false;
+    }
+
+    public void sendAltVRelease() {
+        mSession.tryWrite("\033[118;3:3u");
     }
 
     public String getSelectedText(int x1, int y1, int x2, int y2) {

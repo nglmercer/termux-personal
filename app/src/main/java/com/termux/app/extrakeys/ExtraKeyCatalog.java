@@ -52,6 +52,7 @@ public final class ExtraKeyCatalog {
         add(keys, "KEYBOARD", "KEYBOARD ⌨", "Show or hide the soft keyboard", app);
         add(keys, "DRAWER", "DRAWER ☰", "Open the sessions drawer", app);
         add(keys, "PASTE", "PASTE ⎘", "Paste from the clipboard", app);
+        add(keys, "VOICE", "Alt+V", "Hold and release Alt+V in the terminal", app);
         add(keys, "SCROLL", "SCROLL ⇳", "Toggle scroll mode", app);
         String[][] symbolKeys = {{"/", "Slash"}, {"-", "Dash"}, {"|", "Pipe"}, {"~", "Tilde, home directory"}, {"_", "Underscore"},
             {"*", "Asterisk"}, {"&", "Ampersand"}, {"$", "Dollar"}, {"#", "Hash"}, {"!", "Exclamation"}, {"?", "Question mark"},

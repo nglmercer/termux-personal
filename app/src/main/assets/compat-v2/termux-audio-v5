@@ -54,7 +54,8 @@ if ! { [ -x "$pulse" ] && [ -x "$ctl" ] && [ -x "$lock" ] && [ -x "$limit" ]; };
 fi
 [ ! -L "$runtime/lock" ] || fail 'Unexpected symlink in the audio directory.'
 exec 9>"$runtime/lock"
-"$lock" -w 8 -x 9 || fail 'The audio service is busy; try again.'
+# Android's mksh closes these descriptors on exec unless passed explicitly.
+"$lock" -w 8 -x 9 9>&9 || fail 'The audio service is busy; try again.'
 
 # Neither consult nor shut down the user's existing PulseAudio instance.
 unset PULSE_SERVER PULSE_RUNTIME_PATH PULSE_STATE_PATH PULSE_CONFIG_PATH PULSE_COOKIE PULSE_SINK PULSE_SOURCE
@@ -62,6 +63,39 @@ export PULSE_RUNTIME_PATH="$runtime" PULSE_STATE_PATH="$runtime"
 # No daemon or helper inherits the state or capture lease locks.
 pactl() { "$limit" 2 "$ctl" --server="$server" "$@" </dev/null 8>&- 9>&-; }
 online() { [ -S "$socket" ] && pactl info >/dev/null 2>&1; }
+
+# A private daemon can exit uncleanly or get stuck after closing its listener.
+# PulseAudio removes stale socket entries when it starts. Only signal a live
+# process if its PID file and arguments identify this daemon and its socket
+# explicitly refuses connections.
+recover_refused_output() {
+    [ -S "$socket" ] && [ -f "$runtime/pid" ] && [ ! -L "$runtime/pid" ] || return 0
+    failure=$(LC_ALL=C pactl info 2>&1) && return 0
+    case "$failure" in *'Connection refused'*) ;; *) return 0 ;; esac
+    read -r pid < "$runtime/pid" || return 0
+    case "$pid" in ''|0|1|0*|*[!0-9]*) return 0 ;; esac
+    is_private_daemon() {
+        [ -r "/proc/$pid/cmdline" ] &&
+            [ "/proc/$pid/exe" -ef "$pulse" ] &&
+            tr '\000' '\n' < "/proc/$pid/cmdline" |
+                grep -Fxq -- "--load=module-native-protocol-unix socket=$socket"
+    }
+    is_private_daemon || return 0
+    kill -TERM "$pid" 2>/dev/null || return 0
+    tries=10
+    while is_private_daemon && [ "$tries" -gt 0 ]; do
+        sleep 0.1
+        tries=$((tries - 1))
+    done
+    if is_private_daemon; then
+        kill -KILL "$pid" 2>/dev/null || :
+        tries=10
+        while is_private_daemon && [ "$tries" -gt 0 ]; do
+            sleep 0.1
+            tries=$((tries - 1))
+        done
+    fi
+}
 sink_ready() {
     entries=$(pactl list short sinks) || return 1
     printf '%s\n' "$entries" | awk '$2 == "termux_output" { found=1 } END { exit !found }'
@@ -91,6 +125,7 @@ start_output() {
         sink_ready || fail 'Local PulseAudio is running without a usable Android output.'
         return
     fi
+    recover_refused_output
     # Try AAudio only on Android API 26+ when the package actually includes it.
     if [ "$sdk" -ge 26 ] && [ -f "$prefix/lib/pulseaudio/modules/module-aaudio-sink.so" ]; then
         if launch_sink module-aaudio-sink; then return; fi
@@ -143,8 +178,12 @@ case "$1" in
     start) start_output; printf 'output=on\n' ;;
     status)
         if ! online; then
-            [ ! -S "$socket" ] || fail 'The local audio server did not respond.'
-            printf 'output=off\nmicrophone=off\n'; exit 0
+            if [ -S "$socket" ]; then
+                printf 'output=unavailable\nmicrophone=off\n'
+            else
+                printf 'output=off\nmicrophone=off\n'
+            fi
+            exit 0
         fi
         if sink_ready; then printf 'output=on\n'; else printf 'output=unavailable\n'; fi
         if microphone_ready; then printf 'microphone=on\n'; else printf 'microphone=off\n'; fi
@@ -155,14 +194,14 @@ case "$1" in
     mic-session)
         [ ! -L "$runtime/mic.lock" ] || fail 'Unexpected symlink in the audio directory.'
         exec 8>"$runtime/mic.lock"
-        "$lock" -n -x 8 || fail 'There is already an active microphone session.'
+        "$lock" -n -x 8 8>&8 || fail 'There is already an active microphone session.'
         start_output
         # Install cleanup before requesting the source. If loading times out
         # after the server created it, we still try to unload it or shut down.
         cleanup_mic() {
             rc=$?
             trap - EXIT
-            if { [ -e "/proc/$$/fd/9" ] || { exec 9>"$runtime/lock" && "$lock" -w 8 -x 9; }; }; then
+            if { [ -e "/proc/$$/fd/9" ] || { exec 9>"$runtime/lock" && "$lock" -w 8 -x 9 9>&9; }; }; then
                 (stop_microphone) || stop_output || rc=1
             else
                 stop_output || rc=1

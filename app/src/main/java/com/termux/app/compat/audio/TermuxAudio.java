@@ -30,6 +30,7 @@ import java.util.concurrent.Executors;
 public final class TermuxAudio {
     public static final int REQUEST_MICROPHONE = 14721;
     private static final int MAX_OUTPUT = 4096;
+    private static final String OUTPUT_ENABLED = "output_enabled";
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     private final Activity activity;
     private final Context application;
@@ -42,7 +43,18 @@ public final class TermuxAudio {
         this.application = activity.getApplicationContext();
     }
 
-    public void onStart() { visible = true; }
+    public void onStart() {
+        visible = true;
+        WORKER.execute(() -> {
+            if (!visible || !application.getSharedPreferences("termux_audio", Context.MODE_PRIVATE)
+                .getBoolean(OUTPUT_ENABLED, true)) return;
+            String prefix = TermuxConstants.TERMUX_PREFIX_DIR_PATH;
+            if (!new File(prefix, "bin/pulseaudio").canExecute() ||
+                WebCommandShim.ensureAudio(application) != WebCommandShim.Status.READY) return;
+            try { run(application, "start"); }
+            catch (IOException e) { Logger.logWarn("TermuxAudio", "Could not start audio output"); }
+        });
+    }
 
     public void onStop() {
         visible = false;
@@ -92,9 +104,11 @@ public final class TermuxAudio {
                     case "stop":
                         releaseMicrophone();
                         run(application, command);
+                        if ("stop".equals(command)) setOutputEnabled(false);
                         break;
                     case "start":
                         run(application, command);
+                        setOutputEnabled(true);
                         break;
                     default:
                         break;
@@ -110,6 +124,11 @@ public final class TermuxAudio {
         });
     }
 
+    private void setOutputEnabled(boolean enabled) {
+        application.getSharedPreferences("termux_audio", Context.MODE_PRIVATE)
+            .edit().putBoolean(OUTPUT_ENABLED, enabled).apply();
+    }
+
     private void present(String status, String error) {
         activity.runOnUiThread(() -> {
             if (!visible || activity.isFinishing() || activity.isDestroyed()) return;
@@ -119,7 +138,7 @@ public final class TermuxAudio {
                 activity.getString(output ? R.string.compat_audio_on :
                     status == null || status.startsWith("output=unavailable") ? R.string.compat_audio_unavailable : R.string.compat_audio_off),
                 activity.getString(mic ? R.string.compat_audio_on : R.string.compat_audio_off));
-            String command = "\"$TERMUX_APP__FILES_DIR/compat-v2/termux-audio-v3\"";
+            String command = "\"$TERMUX_APP__FILES_DIR/compat-v2/termux-audio-v5\"";
             AlertDialog.Builder dialog = new AlertDialog.Builder(activity)
                 .setTitle(R.string.compat_audio_title)
                 .setMessage(state + "\n\n" + activity.getString(R.string.compat_audio_description, command)
@@ -136,7 +155,7 @@ public final class TermuxAudio {
     }
 
     private static File helper(Context context) {
-        return new File(context.getFilesDir(), "compat-v2/termux-audio-v3");
+        return new File(context.getFilesDir(), "compat-v2/termux-audio-v5");
     }
 
     private void openMicrophone() throws IOException {

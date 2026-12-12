@@ -92,6 +92,9 @@ public final class ExtraKeysView extends GridLayout {
          */
         void onExtraKeyButtonClick(View view, ExtraKeyButton buttonInfo, MaterialButton button);
 
+        /** Handles press, release or cancellation for a key that uses momentary input. */
+        default boolean onExtraKeyButtonTouch(ExtraKeyButton buttonInfo, int action) { return false; }
+
         /**
          * This is called by {@link ExtraKeysView} when a button is clicked so that the client
          * can perform any hepatic feedback. This is only called in the {@link MaterialButton.OnClickListener}
@@ -420,6 +423,16 @@ public final class ExtraKeysView extends GridLayout {
                 });
 
                 button.setOnTouchListener((view, event) -> {
+                    int action = event.getActionMasked();
+                    if (mExtraKeysViewClient != null && mExtraKeysViewClient.onExtraKeyButtonTouch(buttonInfo, action)) {
+                        if (action == MotionEvent.ACTION_DOWN) {
+                            view.setBackgroundColor(mButtonActiveBackgroundColor);
+                            performExtraKeyButtonHapticFeedback(view, buttonInfo, button);
+                        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                            view.setBackgroundColor(mButtonBackgroundColor);
+                        }
+                        return true;
+                    }
                     switch (event.getAction()) {
                         case MotionEvent.ACTION_DOWN:
                             view.setBackgroundColor(mButtonActiveBackgroundColor);

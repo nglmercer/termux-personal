@@ -23,7 +23,7 @@ public final class WebCommandShim {
     private static final String GLIBC_RUNNER_NAME = "termux-glibc-run";
     private static final String MUSE_RUNNER_NAME = "termux-muse-run";
     private static final String NAME = "termux-open-url";
-    private static final int MAX_BYTES = 8192;
+    private static final int MAX_BYTES = 12 * 1024;
     private WebCommandShim() { }
 
     public static synchronized Status ensure(Context context) { return ensureAsset(context, NAME); }
@@ -41,7 +41,9 @@ public final class WebCommandShim {
             return status;
         } catch (IOException | RuntimeException e) { return Status.UNAVAILABLE; }
     }
-    public static synchronized Status ensureAudio(Context context) { return ensureAsset(context, "compat-v2", "termux-audio-v3"); }
+    public static synchronized Status ensureAudio(Context context) {
+        return ensureAsset(context, "compat-v2", "termux-audio-v5");
+    }
     private static Status ensureAsset(Context context, String name) {
         return ensureAsset(context, DIRECTORY, name);
     }
@@ -56,7 +58,7 @@ public final class WebCommandShim {
     }
     static Status install(File filesDir, String directoryName, String name, byte[] expected) {
         boolean supported = (DIRECTORY.equals(directoryName) && (NAME.equals(name) || "termux-compat".equals(name) || "termux-run-clean".equals(name))) ||
-            ("compat-v2".equals(directoryName) && ("termux-run-clean".equals(name) || "termux-compat".equals(name) || GLIBC_RUNNER_NAME.equals(name) || "termux-audio-v3".equals(name))) ||
+            ("compat-v2".equals(directoryName) && ("termux-run-clean".equals(name) || "termux-compat".equals(name) || GLIBC_RUNNER_NAME.equals(name) || "termux-audio-v5".equals(name))) ||
             (GLIBC_RUNNER_DIRECTORY.equals(directoryName) && (GLIBC_RUNNER_NAME.equals(name) || MUSE_RUNNER_NAME.equals(name)));
         if (filesDir == null || !supported || expected == null || expected.length == 0 || expected.length > MAX_BYTES) return Status.UNAVAILABLE;
         File directory = new File(filesDir, directoryName);

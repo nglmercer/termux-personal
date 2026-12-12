@@ -405,6 +405,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
     @Override
     protected void onPause() {
+        if (mTermuxTerminalExtraKeys != null) mTermuxTerminalExtraKeys.releaseShortcut();
         com.termux.app.compat.AndroidUrlLauncher.paused(this);
         super.onPause();
     }

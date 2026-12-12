@@ -112,7 +112,7 @@ public final class TermuxPreferenceConstants {
 
         /** Opt in to a text-mode Android keyboard in the terminal, instead of raw key mode. */
         public static final String KEY_KEYBOARD_VOICE_TYPING = "keyboard_voice_typing";
-        public static final boolean DEFAULT_VALUE_KEY_KEYBOARD_VOICE_TYPING = false;
+        public static final boolean DEFAULT_VALUE_KEY_KEYBOARD_VOICE_TYPING = true;
 
         /**
          * Defines the key for whether the soft keyboard will be enabled only if no hardware keyboard
