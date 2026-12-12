@@ -2,6 +2,7 @@ package com.termux.shared.termux.terminal.io;
 
 import android.os.Build;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 
 import androidx.annotation.NonNull;
@@ -19,6 +20,7 @@ import static com.termux.shared.termux.extrakeys.ExtraKeysConstants.PRIMARY_KEY_
 public class TerminalExtraKeys implements ExtraKeysView.IExtraKeysView {
 
     private final TerminalView mTerminalView;
+    private TerminalSession mHeldShortcutSession;
 
     public TerminalExtraKeys(@NonNull TerminalView terminalView) {
         mTerminalView = terminalView;
@@ -51,8 +53,35 @@ public class TerminalExtraKeys implements ExtraKeysView.IExtraKeysView {
         }
     }
 
+    @Override
+    public boolean onExtraKeyButtonTouch(ExtraKeyButton buttonInfo, int action) {
+        if (buttonInfo.isMacro() || !"VOICE".equals(buttonInfo.getKey())) return false;
+        if (action == MotionEvent.ACTION_DOWN) pressShortcut();
+        else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)
+            releaseShortcut();
+        return true;
+    }
+
+    private void pressShortcut() {
+        releaseShortcut();
+        TerminalSession session = mTerminalView.getCurrentSession();
+        if (session == null || !session.isRunning() || session.getEmulator() == null) return;
+
+        if (session.getEmulator().sendAltVPress()) mHeldShortcutSession = session;
+    }
+
+    public void releaseShortcut() {
+        TerminalSession session = mHeldShortcutSession;
+        mHeldShortcutSession = null;
+        if (session != null && session.isRunning() && session.getEmulator() != null)
+            session.getEmulator().sendAltVRelease();
+    }
+
     protected void onTerminalExtraKeyButtonClick(View view, String key, boolean ctrlDown, boolean altDown, boolean shiftDown, boolean fnDown) {
-        if (PRIMARY_KEY_CODES_FOR_STRINGS.containsKey(key)) {
+        if ("VOICE".equals(key)) {
+            pressShortcut();
+            releaseShortcut();
+        } else if (PRIMARY_KEY_CODES_FOR_STRINGS.containsKey(key)) {
             Integer keyCode = PRIMARY_KEY_CODES_FOR_STRINGS.get(key);
             if (keyCode == null) return;
             int metaState = 0;

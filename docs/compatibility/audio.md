@@ -68,6 +68,21 @@ Keyboard focus or typing does not turn the agent microphone off.
 
 ## Hardware verification
 
+From the host with an ADB-connected debug build, run
+`python3 scripts/test-voice-device.py` to report the audio state and the
+availability of the loopback tools.
+After enabling the microphone in **Compatibility → Audio**, run
+`python3 scripts/test-voice-device.py --loopback`. This plays a short tone via
+`paplay` and checks for that frequency in the microphone stream from `parec`.
+Use the phone's speaker for this test. The probe keeps mic samples in memory
+on the phone and prints measurements only. It requires the Termux `python`
+and `pulseaudio` packages.
+
+The Android instrumentation test `HeldShortcutInstrumentedTest` uses a separate
+pseudo-terminal to verify that the toolbar emits a press while held and a
+release when lifted. It runs without a microphone, hardware keyboard, or
+external CLI.
+
 Run this on an ARM64 Android phone with Termux in the foreground. An emulator
 without an audio device can check the UI and unhappy paths, but does not
 prove Android audio hardware support.

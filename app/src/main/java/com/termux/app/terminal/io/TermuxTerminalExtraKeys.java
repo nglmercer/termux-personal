@@ -2,7 +2,6 @@ package com.termux.app.terminal.io;
 
 import android.annotation.SuppressLint;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 
 import androidx.annotation.NonNull;
@@ -13,12 +12,10 @@ import com.termux.app.terminal.TermuxTerminalSessionActivityClient;
 import com.termux.app.terminal.TermuxTerminalViewClient;
 import com.termux.shared.logger.Logger;
 import com.termux.shared.termux.extrakeys.ExtraKeysConstants;
-import com.termux.shared.termux.extrakeys.ExtraKeyButton;
 import com.termux.shared.termux.extrakeys.ExtraKeysInfo;
 import com.termux.shared.termux.settings.properties.TermuxPropertyConstants;
 import com.termux.shared.termux.settings.properties.TermuxSharedProperties;
 import com.termux.shared.termux.terminal.io.TerminalExtraKeys;
-import com.termux.terminal.TerminalSession;
 import com.termux.view.TerminalView;
 
 import org.json.JSONException;
@@ -26,7 +23,6 @@ import org.json.JSONException;
 public class TermuxTerminalExtraKeys extends TerminalExtraKeys {
 
     private ExtraKeysInfo mExtraKeysInfo;
-    private TerminalSession mHeldShortcutSession;
 
     final TermuxActivity mActivity;
     final TermuxTerminalViewClient mTermuxTerminalViewClient;
@@ -86,39 +82,12 @@ public class TermuxTerminalExtraKeys extends TerminalExtraKeys {
         return mExtraKeysInfo;
     }
 
-    @Override
-    public boolean onExtraKeyButtonTouch(ExtraKeyButton buttonInfo, int action) {
-        if (buttonInfo.isMacro() || !"VOICE".equals(buttonInfo.getKey())) return false;
-        if (action == MotionEvent.ACTION_DOWN) pressShortcut();
-        else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)
-            releaseShortcut();
-        return true;
-    }
-
-    private void pressShortcut() {
-        releaseShortcut();
-        TerminalSession session = mActivity.getCurrentSession();
-        if (session == null || !session.isRunning() || session.getEmulator() == null) return;
-
-        if (session.getEmulator().sendAltVPress()) mHeldShortcutSession = session;
-    }
-
-    public void releaseShortcut() {
-        TerminalSession session = mHeldShortcutSession;
-        mHeldShortcutSession = null;
-        if (session != null && session.isRunning() && session.getEmulator() != null)
-            session.getEmulator().sendAltVRelease();
-    }
-
     @SuppressLint("RtlHardcoded")
     @Override
     public void onTerminalExtraKeyButtonClick(View view, String key, boolean ctrlDown, boolean altDown, boolean shiftDown, boolean fnDown) {
         if ("KEYBOARD".equals(key)) {
             if(mTermuxTerminalViewClient != null)
                 mTermuxTerminalViewClient.onToggleSoftKeyboardRequest();
-        } else if ("VOICE".equals(key)) {
-            pressShortcut();
-            releaseShortcut();
         } else if ("DRAWER".equals(key)) {
             DrawerLayout drawerLayout = mTermuxTerminalViewClient.getActivity().getDrawer();
             if (drawerLayout.isDrawerOpen(Gravity.LEFT))
