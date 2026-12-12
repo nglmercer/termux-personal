@@ -67,8 +67,8 @@ public class GlibcRunInstrumentedTest {
                 "exit 37\n");
             assertTrue(proot.setExecutable(true));
             assertEquals(WebCommandShim.Status.READY,
-                WebCommandShim.install(base, "compat-v2", "termux-glibc-run", asset(context, "compat-v2/termux-glibc-run")));
-            File runner = new File(new File(base, "compat-v2"), "termux-glibc-run");
+                WebCommandShim.install(base, "compat-v3", "termux-glibc-run", asset(context, "compat-v3/termux-glibc-run")));
+            File runner = new File(new File(base, "compat-v3"), "termux-glibc-run");
             ProcessBuilder builder = new ProcessBuilder(runner.getAbsolutePath(), "--",
                 "/system/bin/sh", "argument with spaces");
             builder.environment().put("PREFIX", prefix.getAbsolutePath());

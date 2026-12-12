@@ -65,14 +65,22 @@ The v2 adapter removes entries exactly matching `TERMUX_GLIBC_EXEC`, `$PREFIX/li
 
 As a broader explicit test, `env -u LD_PRELOAD /absolute/path/to/program [arguments]` removes **all** preloads for that command and its children, including user-defined libraries and Termux execution helpers. Neither invocation supplies a missing interpreter or libraries, addresses an ABI mismatch, or proves compatibility. Restore the original invocation to stop using the mode. No environment setting is changed globally, and neither invocation has been tested on Android.
 
-Statically linked Linux executables cannot be affected by `LD_PRELOAD`, so the exec shim cannot provide Android/Termux path compatibility for them. The app-owned v2 helper offers an explicit per-command proot environment:
+Statically linked Linux executables cannot be affected by `LD_PRELOAD`, so the exec shim cannot provide Android/Termux path compatibility for them. The app-owned helper offers an explicit per-command proot environment:
 
 ```sh
-"$TERMUX_APP__FILES_DIR/compat-v2/termux-glibc-run" -- /path/to/static-program [arguments]
-"$TERMUX_APP__FILES_DIR/compat-v2/termux-glibc-run" -- static-program-name [arguments]
+"$TERMUX_APP__FILES_DIR/compat-v3/termux-glibc-run" -- /path/to/static-program [arguments]
+"$TERMUX_APP__FILES_DIR/compat-v3/termux-glibc-run" -- static-program-name [arguments]
 ```
 
 The first form uses the literal path; the second resolves the name through `PATH` before invoking proot and requires an absolute result. The helper requires the installed `proot` package, a readable `$PREFIX/etc/resolv.conf`, `$PREFIX/etc/hosts`, and the `$PREFIX/tmp` directory. For the selected command and its children it binds the Termux resolver file to `/etc/resolv.conf`, the hosts file to `/etc/hosts`, and the Termux temporary directory to `/tmp`. When `SSL_CERT_FILE` is unset, it also requires `$PREFIX/etc/tls/cert.pem`, selects that bundle for the child, and binds it to several common Linux CA-file paths (`/etc/ssl/certs/ca-certificates.crt`, `/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem`, `/etc/pki/tls/certs/ca-bundle.crt`, `/etc/ssl/ca-bundle.pem`, `/etc/pki/tls/cacert.pem`, and `/etc/ssl/cert.pem`). An existing `SSL_CERT_FILE`, including an empty value, is preserved and disables those bundle bindings. No shell profile, package file, or persistent resolver/trust configuration is modified. The bindings are path translations, not additional Android privileges; a child that writes to those paths writes to the bound Termux files subject to normal permissions.
+
+Programs that need to open the root directory can opt into a readable temporary Linux root. For example, run the installed Muse Code launcher from your project directory:
+
+```sh
+"$TERMUX_APP__FILES_DIR/compat-v3/termux-glibc-run" --linux-root -- "$HOME/.local/bin/muse"
+```
+
+The option keeps the working directory, executable directory, and Termux home and prefix available to the child. It maps Termux executables at `/bin` and `/usr/bin` for Linux launcher scripts. PRoot translates paths under the app's existing permissions.
 
 This mode does not install proot, choose DNS servers, add or merge certificates, disable TLS verification, or make all static executables compatible. Architecture, kernel syscalls, seccomp/ptrace policy, NSS behavior, other hard-coded paths, subprocesses, and program-specific network behavior remain untested. proot adds syscall-interposition overhead. Host tests cover argument preservation, PATH resolution, binding selection, custom CA preservation, prerequisite failures, invalid input, and exit-status propagation. A host proot run verified file translation for resolver, hosts, temporary, and CA paths with a static x86-64 fixture. `GlibcRunInstrumentedTest` exercises installation, Android shell argument handling, the CA environment, bindings, and exit-status propagation with a fake proot; it does not trace a real child. On the Android 16 x86-64 emulator, a static musl DNS fixture and Devin CLI `doctor` succeeded through the helper while direct execution could not resolve DNS or load the CA bundle; the original aarch64 CLI remains unverified.
 

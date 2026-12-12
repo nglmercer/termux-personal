@@ -5,14 +5,21 @@
 prefix=${PREFIX:-/data/data/com.termux/files/usr}
 
 usage() {
-    printf '%s\n' 'Usage: termux-glibc-run [--] COMMAND [ARG...]'
+    printf '%s\n' 'Usage: termux-glibc-run [--linux-root] [--] COMMAND [ARG...]'
     printf '%s\n' 'Runs COMMAND through proot with Termux resolver, hosts, tmp and CA files mapped to common Linux paths.'
+    printf '%s\n' 'Use --linux-root when COMMAND needs to open the root directory on Android.'
 }
 
 fail() {
     printf '%s\n' "termux-glibc-run: $1" >&2
     exit 1
 }
+
+linux_root=no
+if [ "${1-}" = --linux-root ]; then
+    linux_root=yes
+    shift
+fi
 
 case "${1-}" in
     -h|--help)
@@ -92,10 +99,7 @@ if [ "${SSL_CERT_FILE+x}" != x ]; then
 fi
 
 if [ "$bind_ca" = yes ]; then
-    exec "$proot_bin" \
-        -b "$tmp_dir:/tmp" \
-        -b "$resolver:/etc/resolv.conf" \
-        -b "$hosts_file:/etc/hosts" \
+    set -- \
         -b "$ca_bundle:/etc/ssl/certs/ca-certificates.crt" \
         -b "$ca_bundle:/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem" \
         -b "$ca_bundle:/etc/pki/tls/certs/ca-bundle.crt" \
@@ -103,10 +107,41 @@ if [ "$bind_ca" = yes ]; then
         -b "$ca_bundle:/etc/pki/tls/cacert.pem" \
         -b "$ca_bundle:/etc/ssl/cert.pem" \
         "$program" "$@"
+else
+    set -- "$program" "$@"
+fi
+set -- -b "$tmp_dir:/tmp" -b "$resolver:/etc/resolv.conf" -b "$hosts_file:/etc/hosts" "$@"
+
+if [ "$linux_root" = no ]; then
+    exec "$proot_bin" "$@"
 fi
 
-exec "$proot_bin" \
-    -b "$tmp_dir:/tmp" \
-    -b "$resolver:/etc/resolv.conf" \
-    -b "$hosts_file:/etc/hosts" \
-    "$program" "$@"
+# Android app processes may traverse / but cannot open it for reading.
+# Give the guest a private, readable root while keeping its usual Termux paths.
+cwd=$(pwd -P) || fail 'Cannot resolve the working directory.'
+program_dir=${program%/*}
+for path in "${HOME-}" "$cwd" "$program_dir"; do
+    case "$path" in
+        ''|/|*:*) fail 'Linux root requires absolute, non-root paths without colons.' ;;
+        /*) ;;
+        *) fail 'Linux root requires absolute, non-root paths without colons.' ;;
+    esac
+done
+
+root=$(mktemp -d "$tmp_dir/termux-glibc-root.XXXXXXXX") || fail 'Cannot create a Linux root directory.'
+trap 'rmdir -- "$root"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Bionic subprocesses need the Android linker and the app's preloaded shim.
+for path in /apex /linkerconfig "${TERMUX_GLIBC_EXEC-}"; do
+    [ -e "$path" ] || continue
+    set -- -b "$path" "$@"
+done
+
+"$proot_bin" -r "$root" -w "$cwd" \
+    -b "$prefix" -b "$HOME" -b "$cwd" -b "$program_dir" \
+    -b /system -b /dev -b /proc \
+    -b "$prefix/bin:/bin" -b "$prefix/bin:/usr/bin" \
+    "$@"

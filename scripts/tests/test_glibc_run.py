@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "app/src/main/assets/compat-v2/termux-glibc-run"
+SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "app/src/main/assets/compat-v3/termux-glibc-run"
 
 
 class GlibcRunTest(unittest.TestCase):
@@ -37,7 +37,7 @@ class GlibcRunTest(unittest.TestCase):
         self.program = self.root / "program with space"
         self.program.write_text("#!/bin/sh\nexit 0\n", encoding="ascii")
         self.program.chmod(0o700)
-        self.env = dict(os.environ, PREFIX=str(self.prefix), FAKE_PROOT_LOG=str(self.log),
+        self.env = dict(os.environ, PREFIX=str(self.prefix), FAKE_PROOT_LOG=str(self.log), HOME=str(self.root),
                         PATH="/usr/bin:/bin")
         self.env.pop("SSL_CERT_FILE", None)
 
@@ -46,7 +46,7 @@ class GlibcRunTest(unittest.TestCase):
 
     def run_adapter(self, *args, env=None):
         return subprocess.run(["/bin/sh", str(SCRIPT), *args], env=self.env if env is None else env,
-                              text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+                              cwd=self.root, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
 
     def invocation(self):
         with self.log.open(encoding="ascii") as data:
@@ -152,6 +152,21 @@ class GlibcRunTest(unittest.TestCase):
                 self.assertEqual(1, result.returncode)
                 self.assertIn("PREFIX", result.stderr)
                 self.assertFalse(self.log.exists())
+
+    def test_linux_root_preserves_workspace_and_cleans_up(self):
+        env = dict(self.env, FAKE_PROOT_EXIT="37")
+        result = self.run_adapter("--linux-root", "--", str(self.program), "literal space", env=env)
+        self.assertEqual(37, result.returncode, result.stderr)
+        options = self.invocation()["command"]
+        self.assertEqual("-r", options[0])
+        root = pathlib.Path(options[1])
+        self.assertEqual(self.prefix / "tmp", root.parent)
+        self.assertFalse(root.exists())
+        self.assertEqual(["-w", str(self.root)], options[2:4])
+        self.assertIn(f"{self.prefix}/bin:/usr/bin", options)
+        self.assertIn(f"{self.prefix}/bin:/bin", options)
+        self.assertIn("/dev", options)
+        self.assertEqual([str(self.program), "literal space"], options[-2:])
 
     def test_proot_exit_status_is_preserved(self):
         result = self.run_adapter(str(self.program), env=dict(self.env, FAKE_PROOT_EXIT="37"))

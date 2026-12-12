@@ -19,6 +19,8 @@ import java.util.Arrays;
 public final class WebCommandShim {
     public enum Status { READY, CONFLICT, UNAVAILABLE }
     private static final String DIRECTORY = "compat-v1";
+    private static final String GLIBC_RUNNER_DIRECTORY = "compat-v3";
+    private static final String GLIBC_RUNNER_NAME = "termux-glibc-run";
     private static final String NAME = "termux-open-url";
     private static final int MAX_BYTES = 8192;
     private WebCommandShim() { }
@@ -28,7 +30,14 @@ public final class WebCommandShim {
     public static synchronized Status ensureDoctorV2(Context context) { return ensureAsset(context, "compat-v2", "termux-compat"); }
     public static synchronized Status ensureRuntimeAdapter(Context context) { return ensureAsset(context, "termux-run-clean"); }
     public static synchronized Status ensureRuntimeAdapterV2(Context context) { return ensureAsset(context, "compat-v2", "termux-run-clean"); }
-    public static synchronized Status ensureGlibcRunnerV2(Context context) { return ensureAsset(context, "compat-v2", "termux-glibc-run"); }
+    public static synchronized Status ensureGlibcRunner(Context context) {
+        try (InputStream source = context.getAssets().open(GLIBC_RUNNER_DIRECTORY + "/" + GLIBC_RUNNER_NAME)) {
+            byte[] script = readBounded(source);
+            // Keep the previous entry point available on fresh installs and leave existing copies in place.
+            install(context.getFilesDir(), "compat-v2", GLIBC_RUNNER_NAME, script);
+            return install(context.getFilesDir(), GLIBC_RUNNER_DIRECTORY, GLIBC_RUNNER_NAME, script);
+        } catch (IOException | RuntimeException e) { return Status.UNAVAILABLE; }
+    }
     public static synchronized Status ensureAudio(Context context) { return ensureAsset(context, "compat-v2", "termux-audio-v3"); }
     private static Status ensureAsset(Context context, String name) {
         return ensureAsset(context, DIRECTORY, name);
@@ -44,7 +53,8 @@ public final class WebCommandShim {
     }
     static Status install(File filesDir, String directoryName, String name, byte[] expected) {
         boolean supported = (DIRECTORY.equals(directoryName) && (NAME.equals(name) || "termux-compat".equals(name) || "termux-run-clean".equals(name))) ||
-            ("compat-v2".equals(directoryName) && ("termux-run-clean".equals(name) || "termux-compat".equals(name) || "termux-glibc-run".equals(name) || "termux-audio-v3".equals(name)));
+            ("compat-v2".equals(directoryName) && ("termux-run-clean".equals(name) || "termux-compat".equals(name) || GLIBC_RUNNER_NAME.equals(name) || "termux-audio-v3".equals(name))) ||
+            (GLIBC_RUNNER_DIRECTORY.equals(directoryName) && GLIBC_RUNNER_NAME.equals(name));
         if (filesDir == null || !supported || expected == null || expected.length == 0 || expected.length > MAX_BYTES) return Status.UNAVAILABLE;
         File directory = new File(filesDir, directoryName);
         try {
