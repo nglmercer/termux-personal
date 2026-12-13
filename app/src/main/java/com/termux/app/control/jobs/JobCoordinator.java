@@ -279,6 +279,18 @@ public final class JobCoordinator {
         return jobs;
     }
 
+    /** Observe one retained job from Termux's own UI. */
+    public synchronized JobView localJob(String id) {
+        if (mClosed || !validId(id)) return null;
+        JobRegistry.Entry entry = mRegistry.getRetained(id);
+        return entry == null ? null : new JobView(entry);
+    }
+
+    /** Opt in to an app-private log from the local UI. */
+    public synchronized JobLogStore.Capture localLogCapture(String id) {
+        return mClosed || !validId(id) ? null : mRegistry.openLogCapture(id);
+    }
+
     /** Retained output of any job; null when the job is unknown. */
     public synchronized OutputResult localOutput(String id, JobOutputStore.Stream stream, long offset, int limit) {
         if (mClosed || !validId(id) || stream == null || offset < 0 || limit < 1 || limit > OutputReplayBuffer.MAX_READ) return null;

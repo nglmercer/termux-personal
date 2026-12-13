@@ -109,8 +109,13 @@ export class AdbTransport extends FramedStreamTransport {
     if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new RangeError("Invalid transport timeout");
     const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
     const socket = options.socketPath ?? "/data/data/com.termux/files/control-ipc/control.sock";
-    const bridge = options.bridgePath ?? "/data/data/com.termux/files/termux-control-adb";
-    const remote = ["run-as", "com.termux", bridge, "--socket", socket, "bridge"].map(quote).join(" ");
+    const bridge = options.bridgePath === undefined ? [
+      "/system/bin/sh", "-c",
+      'client="$1"; [ -x "$client" ] || client="$2"; shift 2; exec "$client" "$@"',
+      "termux-control", "/data/data/com.termux/files/usr/bin/termux-control",
+      "/data/data/com.termux/files/termux-control-adb",
+    ] : [options.bridgePath];
+    const remote = ["run-as", "com.termux", ...bridge, "--socket", socket, "bridge"].map(quote).join(" ");
     const args = [...(options.serial ? ["-s", options.serial] : []), "shell", "-T", remote];
     return new AdbTransport(spawn(options.adbPath ?? "adb", args, { stdio: ["pipe", "pipe", "pipe"] }), timeoutMs);
   }

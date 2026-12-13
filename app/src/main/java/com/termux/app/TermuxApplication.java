@@ -4,6 +4,7 @@ import android.app.Application;
 import android.content.Context;
 
 import com.termux.BuildConfig;
+import com.termux.app.control.jobs.JobLogStore;
 import com.termux.shared.errors.Error;
 import com.termux.shared.logger.Logger;
 import com.termux.shared.termux.TermuxBootstrap;
@@ -17,12 +18,16 @@ import com.termux.shared.termux.shell.am.TermuxAmSocketServer;
 import com.termux.shared.termux.shell.TermuxShellManager;
 import com.termux.shared.termux.theme.TermuxThemeUtils;
 
+import java.io.File;
+
 public class TermuxApplication extends Application {
 
     private static final String LOG_TAG = "TermuxApplication";
+    private JobLogStore mJobLogs;
 
     public void onCreate() {
         super.onCreate();
+        mJobLogs = new JobLogStore(new File(getNoBackupFilesDir(), "job-logs"));
 
         Context context = getApplicationContext();
 
@@ -72,6 +77,8 @@ public class TermuxApplication extends Application {
             TermuxShellEnvironment.writeEnvironmentToFile(this);
         }
     }
+
+    public JobLogStore jobLogs() { return mJobLogs; }
 
     public static void setLogConfig(Context context) {
         Logger.setDefaultLogTag(TermuxConstants.TERMUX_APP_NAME);

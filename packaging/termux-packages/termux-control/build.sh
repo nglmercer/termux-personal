@@ -2,10 +2,9 @@ TERMUX_PKG_HOMEPAGE=https://github.com/nglmercer/termux-personal
 TERMUX_PKG_DESCRIPTION="Client for the opt-in Termux local control API"
 TERMUX_PKG_LICENSE="GPL-3.0"
 TERMUX_PKG_MAINTAINER="@nglmercer"
-TERMUX_PKG_VERSION=0.1.0+git20261028
-# Draft source: replace with an accepted upstream release before publishing.
-TERMUX_PKG_SRCURL=https://github.com/nglmercer/termux-personal/archive/26457a016a972b2fe7417d106ad06f637032bc7a.tar.gz
-TERMUX_PKG_SHA256=73925ca30f4c93c2506575125a64fad77088c57e1fc144de080afcd7451a2190
+TERMUX_PKG_VERSION=0.1.0+git20261212
+TERMUX_PKG_SRCURL=https://github.com/nglmercer/termux-personal/archive/c6779c7d2c84a0c88fbcdf3362482ea9edf3584b.tar.gz
+TERMUX_PKG_SHA256=220c130f7719f43770777982477782550c1da332749b923e969e51f7cf92c3a5
 
 termux_step_make() {
 	$CC $CFLAGS -std=c11 -Wall -Wextra -Werror \

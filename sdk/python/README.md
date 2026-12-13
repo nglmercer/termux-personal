@@ -10,11 +10,14 @@ with TermuxClient.connect("/data/data/com.termux/files/control-ipc/control.sock"
     sessions = client.sessions.list()
 ```
 
-After a connection failure during a mutating request, `TransportError.outcome_unknown` is true and the connection is closed. An `RpcError` or a `ProtocolError` from an invalid mutation result can also report an unknown outcome. Do not automatically retry those requests. No job, file, workspace or process APIs are implemented here yet.
+After a connection failure during a mutating request, `TransportError.outcome_unknown` is true and the connection is closed. An `RpcError` or a `ProtocolError` from an invalid mutation result can also report an unknown outcome. Do not automatically retry those requests.
 
 Session helpers check advertised capabilities on each operation and raise `UnavailableError` when a method is absent. `sessions.write()` injects exact bytes into a PTY and does not wait for a command or provide its exit status. `sessions.read_output()` returns offsets, bytes and an explicit gap flag.
 
-`TermuxClient.connect_adb(serial="...")` uses the native bridge through `adb shell -T` and `run-as`; it requires an authorized device, a debuggable Termux install, enabled local control and a compatible bridge already installed in app-private storage. It does not enable any permission.
+`TermuxClient.connect_adb(serial="...")` uses the native bridge through `adb shell -T` and `run-as`. It requires an authorized device, a debuggable Termux installation and active Local control. The SDK looks for `$PREFIX/bin/termux-control` and falls back to `files/termux-control-adb`. Set `bridge_path` to use a different executable. [Package and ADB setup](../../tools/termux-control/README.md).
+
+Install the `mcp` extra on Python 3.10 or newer to expose workspace tools to
+agents through a standard local MCP server. [Install and configure termux-mcp](../../docs/next-generation/mcp.md).
 
 From the repository root, run `GSON_JAR=... bash scripts/test-control-python-sdk.sh` after compiling debug Java classes. This runs socket-pair tests and a host Java protocol interoperability test; Android socket permissions are tested separately.
 

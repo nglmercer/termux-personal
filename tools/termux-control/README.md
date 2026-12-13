@@ -1,4 +1,43 @@
-# termux-control prototype
+# termux-control
+
+`termux-control` is the native CLI for the Termux Personal app's opt-in local
+control socket. Install the package inside Termux to make the client available
+on `PATH`.
+
+```sh
+apt install ./termux-control_0.1.0+git20261212_aarch64.deb
+termux-control capabilities
+```
+
+Enable **Local control** in Termux and choose the permissions you want to
+grant. On a trusted device, **Start with Termux** reuses those permissions
+when the app starts. Command execution runs with the Termux app's UID and
+can access Termux files beyond the selected workspace.
+
+To set up a debuggable device from a computer with Python 3 and authorized ADB,
+run this from the repository root with your local package:
+
+```sh
+python3 scripts/setup-control-device.py ./termux-control_0.1.0+git20261212_aarch64.deb
+```
+
+The helper installs the package, opens the approval dialog if access is
+missing, and checks for the methods needed to edit files, use workspaces and
+run jobs. On the phone, unlock the screen, choose **Run commands**, **Files**
+and **Workspaces**, then tap **Allow**. When Local control is running with
+fewer permissions, use **More options** and apply the changes. Rerun the helper
+without the package path to check an existing setup. Use `-s SERIAL` to choose
+a device.
+
+Use `python3 scripts/setup-control-device.py --headless --wait 0` to check
+existing access without opening the consent dialog. Once access is active,
+the existing ADB and MCP commands work with the display off.
+
+See the [packaging instructions](../../packaging/termux-packages/termux-control/README.md)
+to build the `.deb` and run the device smoke test.
+
+For agents that support MCP, [install termux-mcp](../../docs/next-generation/mcp.md)
+to discover workspaces, edit files and run saved tasks through structured tools.
 
 ## ADB access to a debug build
 
@@ -32,27 +71,17 @@ to avoid terminal line limits. Sending a command to a busy or partially
 typed session can affect whatever is running there; use a fresh session when unsure.
 ADB success confirms input was accepted, not that the script finished successfully.
 
-For IPC, enable Local control from Settings or the terminal's context menu, then
-run `termux-adb ipc capabilities` or `termux-adb ipc list`. Write and output access
-must be selected in the dialog. The IPC client is separate from the APK. For an
-arm64 device, build with an Android NDK and install the client for the debug app:
-
-```
-"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang" -O2 -std=c11 -Wall -Wextra -Werror tools/termux-control/termux-control.c -o /tmp/termux-control-adb
-adb push /tmp/termux-control-adb /data/local/tmp/termux-control-adb
-adb shell run-as com.termux cp /data/local/tmp/termux-control-adb files/termux-control-adb
-adb shell run-as com.termux chmod 700 files/termux-control-adb
-```
-
-The listener is temporary and must be enabled again after the service stops. ADB
-shell access through `run-as` does not depend on that setting and works only for
-debuggable installations; it is not an SSH server or a remote network service.
-
-A small native client for the opt-in local control socket. It is not included in the APK, bootstrap or a released Termux package yet. The listener is disabled by default; Local control offers read-only or read/write access until the service stops. All processes running under the app UID share the selected access. The client can send bounded binary input, follow newly captured output, or interactively attach to a specific session. The interactive path is a draft and has not been tested on Android devices.
+For IPC, run `termux-adb ipc capabilities` or `termux-adb ipc list` after
+setup. The ADB adapters and SDKs look for the packaged client in `$PREFIX/bin`
+and also support the previous manually installed `files/termux-control-adb`.
+The listener is off by default. All processes running under the app UID
+share the scopes approved in Local control. For terminal session input and
+output, enable the corresponding Terminal permissions.
 
 Build locally with `make -C tools/termux-control` using a native Android/Termux C toolchain. The default socket path is `$HOME/../control-ipc/control.sock`; use `--socket PATH` or `TERMUX_CONTROL_SOCKET` if the home directory is nonstandard. Commands are `capabilities`, `list`, `create COLS ROWS [NAME]`, `rename ID NAME`, `resize ID COLS ROWS`, `close ID`, and `write ID` (reads 1–65536 bytes from stdin), `follow ID` (writes captured output bytes to stdout), and `attach ID` (interactive raw-terminal input/output). `write` sends the supplied bytes exactly and does not add Enter; bytes supplied by the caller may themselves contain command-executing control characters. Other command results are JSON; errors go to stderr and return a nonzero exit status. The client checks that the socket peer has the same UID. A timeout after a request is sent may mean its outcome is unknown; inspect session state before retrying a mutating request.
 
-For release, this source must be packaged and reviewed in the appropriate `termux-tools` or `termux-packages` repository for each supported ABI, with tests and an upgrade path. Building or copying this prototype locally does not establish a packaging or release strategy. No Python or Java runtime is needed by the client; `test-client.py` and `test-java-interop.py` are host-only tests; the latter checks the native client against the Java protocol loop, not Android LocalSocket.
+`test-client.py` and `test-java-interop.py` are host tests. The latter checks
+the native client against the Java protocol loop.
 
 From the repository root, `bash scripts/test-control-client-host.sh` runs the native mock-socket tests and compatibility checks for the three ADB adapters. The adapter checks use a mock `adb` and require Python 3, Node.js and Bash.
 
@@ -69,6 +98,12 @@ Active socket connections have no fixed lifetime; incoming frames still have a f
 ## Managed jobs and workspaces
 
 These commands call fixed v1 methods. Each one needs the matching local consent on the device, and each is absent from `capabilities` until consent is granted.
+
+In Termux, open **Managed jobs** from the session drawer and select the job
+to see its live output. Switch between stdout and stderr to inspect the
+latest 16 KiB of each stream. Closing the monitor returns to the terminal
+while the job keeps running. **Details** opens resource and exit information
+and the separate action to cancel a job.
 
 ```text
 termux-control jobs list
@@ -112,7 +147,7 @@ Without `--profile`, `--build-preset` and `--workers` the request carries no `re
 This moves a heavy build out of an interactive session into a managed job that waits for admission, runs at lower priority and can be observed and stopped. It is a mitigation, not a guarantee: Android can still end any process (low-memory killer, phantom-process limits, the app being stopped), and the `protected` profile controls only the admission of managed jobs that use it. It does not limit interactive sessions, other jobs without a profile or anything else in Termux.
 
 1. **Enable Local control** (Settings → Local control, or the terminal's context menu) with the Jobs options *See jobs* (`preview`, `get`, `resource`, `history-get`), *Run commands* (`start`, `run`), *Read job output* (`logs`, `run`) and *Cancel jobs*, plus *List processes* for `jobs processes`. *Run commands* gives full Termux access to any client running as the app. The listener stops with the service; enable it again after a restart.
-2. **Have the client and the tools.** `termux-control` is not shipped in the APK or a Termux package: build it with `make -C tools/termux-control` (see above) and put it on your `PATH`. Install the toolchain you will run (`pkg install rust`, `pkg install nodejs`). Executables are given as absolute paths: in the shipped configuration only `git` has a short alias, so write `"$PREFIX/bin/cargo"`, not `cargo`. The project must be inside the authorized root (the Termux home); do not widen roots for this.
+2. **Install the client and the tools.** Install the local `termux-control` package and the toolchain you will run (`pkg install rust`, `pkg install nodejs`). Give executables as absolute paths, such as `"$PREFIX/bin/cargo"`. The default configuration also accepts the alias `git`. Put the project inside the authorized Termux home.
 3. **Check what is available**: `termux-control capabilities` lists the methods your consent allows; `termux-control resources capabilities` reports what this device can enforce and measure.
 4. **Preview** the effective command. Nothing is started:
 

@@ -2,4 +2,29 @@
 <resources>
     <string name="termux_keyboard_voice_typing_title">Dictado del teclado</string>
     <string name="termux_keyboard_voice_typing_summary">Usa el micrófono de teclados compatibles en la terminal. Tu teclado puede aprender de lo que escribes o autocorregir comandos.</string>
+    <string name="action_jobs">Tareas administradas</string>
+    <string name="jobs_state_exit">%1$s (código %2$d)</string>
+    <string name="jobs_detail_state">Estado: %1$s</string>
+    <string name="jobs_detail_truncated">[últimos 16 KiB de salida]</string>
+    <string name="jobs_live_output">Salida en vivo</string>
+    <string name="jobs_live_details">Detalles</string>
+    <string name="jobs_live_close">Cerrar monitor</string>
+    <string name="jobs_live_unavailable">Esta tarea ya no está disponible.</string>
+    <string name="jobs_live_waiting">Esperando salida…</string>
+    <string name="jobs_live_empty">Este flujo no tiene salida.</string>
+    <string name="jobs_live_incomplete">Parte de la salida no se pudo capturar.</string>
+    <string name="jobs_history">Historial</string>
+    <string name="jobs_history_title">Historial de tareas</string>
+    <string name="jobs_history_empty">No hay tareas terminadas en el historial.</string>
+    <string name="jobs_save_output">Guardar salida</string>
+    <string name="jobs_saved_output">Salida guardada</string>
+    <string name="jobs_saved_success">Salida de la tarea guardada en el historial.</string>
+    <string name="jobs_saved_failure">No se pudo guardar la salida de la tarea.</string>
+    <string name="jobs_saved_empty">Pulsa Guardar salida en el monitor de la tarea para conservar un registro aquí.</string>
+    <string name="jobs_saved_at">Guardada: %1$s</string>
+    <string name="jobs_saved_started">Inicio: %1$s</string>
+    <string name="jobs_saved_ended">Fin: %1$s</string>
+    <string name="jobs_saved_duration">Duración: %1$s</string>
+    <string name="jobs_saved_checkpoint">La tarea o la captura de su salida seguía activa al guardar.</string>
+    <string name="jobs_saved_truncated">[se omitió la salida anterior]</string>
 </resources>

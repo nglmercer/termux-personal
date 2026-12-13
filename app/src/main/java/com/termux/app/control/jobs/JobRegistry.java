@@ -117,6 +117,7 @@ public final class JobRegistry implements AutoCloseable {
             if (!JobRecord.isTerminal(snapshot.state) || !entry.mCapture.isReleased()) continue;
             JobOutputStore.Offsets offsets = entry.mOutput.offsets();
             it.remove();
+            entry.detachLogCapture();
             mOutputStore.remove(snapshot.id);
             Arrays.fill(entry.mFingerprint, (byte) 0);
             Replay replay = entry.mKey == null ? null : mRequests.get(entry.mKey);
@@ -167,6 +168,13 @@ public final class JobRegistry implements AutoCloseable {
     /** Internal views still require the current coordinator's permission check. */
     synchronized Entry getRetained(String id) { return mEntries.get(id); }
 
+    synchronized JobLogStore.Capture openLogCapture(String id) {
+        Entry entry = mEntries.get(id);
+        if (entry == null) return null;
+        if (entry.mLogCapture == null) entry.mLogCapture = new JobLogStore.Capture(entry.mRecord, entry.mOutput);
+        return entry.mLogCapture;
+    }
+
     synchronized List<Entry> retainedEntries() { return new ArrayList<>(mEntries.values()); }
 
     public synchronized List<JobRecord.Snapshot> list(long authorizationEpoch) {
@@ -185,6 +193,7 @@ public final class JobRegistry implements AutoCloseable {
         for (Entry entry : mEntries.values()) {
             Arrays.fill(entry.mFingerprint, (byte) 0);
             entry.mCapture.discardIfUnstarted();
+            entry.detachLogCapture();
         }
         for (Replay replay : mRequests.values()) Arrays.fill(replay.fingerprint, (byte) 0);
         mRequests.clear(); mEntries.clear();
@@ -229,12 +238,16 @@ public final class JobRegistry implements AutoCloseable {
         private final AppShellJobCapture mCapture;
         private final byte[] mFingerprint;
         private final String mKey;
+        private JobLogStore.Capture mLogCapture;
         private Entry(JobRecord record, JobOutputStore.Output output, AppShellJobCapture capture, byte[] fingerprint, String key) {
             mRecord = record; mOutput = output; mCapture = capture; mFingerprint = fingerprint; mKey = key;
         }
         public JobRecord record() { return mRecord; }
         public JobOutputStore.Output output() { return mOutput; }
         public AppShellJobCapture capture() { return mCapture; }
+        private void detachLogCapture() {
+            if (mLogCapture != null) mLogCapture.detach();
+        }
         boolean matches(JobSpec spec) {
             if (spec == null) return false;
             byte[] fingerprint = spec.fingerprintCopy();

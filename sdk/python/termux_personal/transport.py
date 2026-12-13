@@ -74,10 +74,19 @@ class AdbTransport:
 
     @classmethod
     def connect(cls, *, serial=None, adb_path="adb", socket_path="/data/data/com.termux/files/control-ipc/control.sock",
-                bridge_path="/data/data/com.termux/files/termux-control-adb", timeout=5.0):
+                bridge_path=None, timeout=5.0):
         if timeout <= 0:
             raise ValueError("Invalid transport timeout")
-        command = shlex.join(["run-as", "com.termux", bridge_path, "--socket", socket_path, "bridge"])
+        if bridge_path is None:
+            bridge = [
+                "/system/bin/sh", "-c",
+                'client="$1"; [ -x "$client" ] || client="$2"; shift 2; exec "$client" "$@"',
+                "termux-control", "/data/data/com.termux/files/usr/bin/termux-control",
+                "/data/data/com.termux/files/termux-control-adb",
+            ]
+        else:
+            bridge = [bridge_path]
+        command = shlex.join(["run-as", "com.termux", *bridge, "--socket", socket_path, "bridge"])
         args = [adb_path] + (["-s", serial] if serial else []) + ["shell", "-T", command]
         process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
         return cls(process, timeout)

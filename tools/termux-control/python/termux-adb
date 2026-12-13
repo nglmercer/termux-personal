@@ -30,7 +30,10 @@ adb = ['adb'] + (['-s', args.serial] if args.serial else [])
 root = '/data/data/com.termux/files'
 env = ['env', 'HOME=' + root + '/home', 'PREFIX=' + root + '/usr',
        'PATH=' + root + '/usr/bin:/system/bin', 'TMPDIR=' + root + '/usr/tmp', 'LANG=C.UTF-8']
-client = ['run-as', 'com.termux', root + '/termux-control-adb', '--socket', root + '/control-ipc/control.sock']
+client = ['run-as', 'com.termux', '/system/bin/sh', '-c',
+          'client="$1"; [ -x "$client" ] || client="$2"; shift 2; exec "$client" "$@"',
+          'termux-control', root + '/usr/bin/termux-control', root + '/termux-control-adb',
+          '--socket', root + '/control-ipc/control.sock']
 def command(remote, interactive=False):
     return adb + ['shell', '-t' if interactive else '-T', ' '.join(shlex.quote(x) for x in remote)]
 def call_ipc(*parts, data=None):

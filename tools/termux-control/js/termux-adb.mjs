@@ -17,7 +17,12 @@ const ENV = [
   'HOME=' + ROOT + '/home', 'PREFIX=' + ROOT + '/usr',
   'PATH=' + ROOT + '/usr/bin:/system/bin', 'TMPDIR=' + ROOT + '/usr/tmp', 'LANG=C.UTF-8',
 ];
-const CLIENT = ['run-as', 'com.termux', ROOT + '/termux-control-adb', '--socket', ROOT + '/control-ipc/control.sock'];
+const CLIENT = [
+  'run-as', 'com.termux', '/system/bin/sh', '-c',
+  'client="$1"; [ -x "$client" ] || client="$2"; shift 2; exec "$client" "$@"',
+  'termux-control', ROOT + '/usr/bin/termux-control', ROOT + '/termux-control-adb',
+  '--socket', ROOT + '/control-ipc/control.sock',
+];
 
 // Minimal shlex.quote: safe chars pass through, the rest is single-quoted.
 const q = (s) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);

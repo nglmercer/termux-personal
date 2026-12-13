@@ -69,6 +69,25 @@ class AdapterTest(unittest.TestCase):
                 remote = shlex.split(record["args"][2])
                 self.assertEqual(["rename", "session id", "a'b"], remote[-3:])
 
+    def test_ipc_uses_packaged_client_with_legacy_fallback(self):
+        packaged = self.directory / "package client"
+        legacy = self.directory / "old client"
+        for path in (packaged, legacy):
+            path.write_text('#!/bin/sh\nprintf "%s\\n" "$0" "$@"\n')
+            path.chmod(0o700)
+        for adapter in ADAPTERS[:2]:
+            with self.subTest(adapter=adapter):
+                record = self.invoke(adapter, ["ipc", "capabilities"])
+                remote = shlex.split(record["args"][2])
+                self.assertEqual(["run-as", "com.termux", "/system/bin/sh", "-c"], remote[:4])
+                self.assertEqual("/data/data/com.termux/files/usr/bin/termux-control", remote[6])
+                self.assertEqual("/data/data/com.termux/files/termux-control-adb", remote[7])
+                command = ["sh", *remote[3:6], str(packaged), str(legacy), *remote[8:]]
+                packaged.chmod(0o700)
+                self.assertEqual([str(packaged), *remote[8:]], subprocess.check_output(command, text=True).splitlines())
+                packaged.chmod(0o600)
+                self.assertEqual([str(legacy), *remote[8:]], subprocess.check_output(command, text=True).splitlines())
+
 
 if __name__ == "__main__":
     unittest.main()

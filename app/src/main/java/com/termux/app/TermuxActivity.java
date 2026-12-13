@@ -229,6 +229,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     private static final java.util.concurrent.atomic.AtomicBoolean COMPAT_EXECUTABLE_BUSY = new java.util.concurrent.atomic.AtomicBoolean();
     private final java.util.concurrent.atomic.AtomicBoolean mProcessSnapshotBusy = new java.util.concurrent.atomic.AtomicBoolean();
     private AlertDialog mProcessDialog;
+    private AlertDialog mJobMonitorDialog;
     private final android.os.Handler mProcessRefreshHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable mProcessRefresh = this::loadProcessSnapshot;
     private boolean mProcessAutoRefresh;
@@ -317,6 +318,10 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         setSettingsButtonView();
 
         setNewSessionButtonView();
+        findViewById(R.id.managed_jobs_button).setOnClickListener(v -> {
+            getDrawer().closeDrawers();
+            showJobs();
+        });
 
         setToggleKeyboardView();
 
@@ -485,6 +490,10 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         Logger.logDebug(LOG_TAG, "onStop");
         if (mAudio != null) mAudio.onStop();
+        if (mJobMonitorDialog != null) {
+            mJobMonitorDialog.dismiss();
+            mJobMonitorDialog = null;
+        }
 
         if (mIsInvalidState) return;
 
@@ -942,9 +951,25 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             rows[i] = job.id + "  " + jobStateLabel(job) + (queued > 0 ? "  #" + queued : "");
         }
         new AlertDialog.Builder(this).setTitle(R.string.action_jobs)
-            .setItems(rows, (dialog, which) -> showJob(jobs, views.get(views.size() - 1 - which).job.id))
+            .setItems(rows, (dialog, which) -> {
+                String id = views.get(views.size() - 1 - which).job.id;
+                mJobMonitorDialog = com.termux.app.monitor.JobMonitorDialog.show(this, jobs, id, () -> showJob(jobs, id),
+                    () -> saveJobOutput(jobs, id));
+            })
             .setNeutralButton(R.string.jobs_history, (dialog, which) -> showJobHistory())
             .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void saveJobOutput(com.termux.app.control.jobs.JobCoordinator jobs, String id) {
+        com.termux.app.control.jobs.JobLogStore.Capture capture = jobs.localLogCapture(id);
+        if (capture == null) {
+            showToast(getString(R.string.jobs_live_unavailable), true);
+            return;
+        }
+        TermuxApplication app = (TermuxApplication) getApplication();
+        android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+        app.jobLogs().save(capture, success -> ui.post(() -> android.widget.Toast.makeText(app,
+            success ? R.string.jobs_saved_success : R.string.jobs_saved_failure, android.widget.Toast.LENGTH_SHORT).show()));
     }
 
     private String jobStateLabel(com.termux.app.control.jobs.JobRecord.Snapshot job) {
@@ -954,9 +979,9 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
     private void showJob(com.termux.app.control.jobs.JobCoordinator jobs, String id) {
         TermuxService service = getTermuxService();
-        boolean finished = false;
-        for (com.termux.app.control.jobs.JobCoordinator.JobView view : jobs.localJobs())
-            if (view.job.id.equals(id)) finished = com.termux.app.control.jobs.JobRecord.isTerminal(view.job.state);
+        com.termux.app.control.jobs.JobCoordinator.JobView view = jobs.localJob(id);
+        if (view == null) return;
+        boolean finished = com.termux.app.control.jobs.JobRecord.isTerminal(view.job.state);
         if (service == null || !finished) { renderJobDetail(jobs, id, null); return; }
         // The stored evidence is a file read, so it is loaded off the main thread.
         loadInBackground(() -> service.jobHistoryForUi().get(id), record -> renderJobDetail(jobs, id, record));
@@ -964,10 +989,9 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
     private void renderJobDetail(com.termux.app.control.jobs.JobCoordinator jobs, String id,
                                  com.termux.app.control.jobs.JobHistoryStore.Record stored) {
-        com.termux.app.control.jobs.JobRecord.Snapshot job = null;
-        for (com.termux.app.control.jobs.JobCoordinator.JobView view : jobs.localJobs())
-            if (view.job.id.equals(id)) job = view.job;
-        if (job == null) return;
+        com.termux.app.control.jobs.JobCoordinator.JobView view = jobs.localJob(id);
+        if (view == null) return;
+        com.termux.app.control.jobs.JobRecord.Snapshot job = view.job;
         StringBuilder text = new StringBuilder(getString(R.string.jobs_detail_state, jobStateLabel(job)));
         if (job.failure != null) text.append("\n").append(getString(R.string.jobs_detail_failure, job.failure.name()));
         appendJobResources(text, jobs, id, stored);
@@ -1058,6 +1082,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         loadInBackground(() -> service.jobHistoryForUi().list(50), records -> {
             if (records == null || records.isEmpty()) {
                 new AlertDialog.Builder(this).setTitle(R.string.jobs_history_title).setMessage(R.string.jobs_history_empty)
+                    .setNeutralButton(R.string.jobs_saved_output, (dialog, which) -> showSavedJobLogs())
                     .setPositiveButton(android.R.string.ok, null).show();
                 return;
             }
@@ -1068,7 +1093,30 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             }
             new AlertDialog.Builder(this).setTitle(R.string.jobs_history_title)
                 .setItems(rows, (dialog, which) -> showHistoryRecord(records.get(which)))
+                .setNeutralButton(R.string.jobs_saved_output, (dialog, which) -> showSavedJobLogs())
                 .setNegativeButton(android.R.string.cancel, null).show();
+        });
+    }
+
+    private void showSavedJobLogs() {
+        com.termux.app.control.jobs.JobLogStore logs = ((TermuxApplication) getApplication()).jobLogs();
+        loadInBackground(logs::list, files -> {
+            AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(R.string.jobs_saved_output)
+                .setNegativeButton(android.R.string.cancel, null);
+            if (files.length == 0) {
+                builder.setMessage(R.string.jobs_saved_empty).show();
+                return;
+            }
+            String[] rows = new String[files.length];
+            String[] ids = new String[files.length];
+            java.text.DateFormat dateTime = java.text.DateFormat.getDateTimeInstance();
+            for (int i = 0; i < rows.length; i++) {
+                String name = files[i].getName();
+                ids[i] = name.substring(0, name.length() - 4);
+                rows[i] = dateTime.format(new java.util.Date(files[i].lastModified())) + "\n" + ids[i];
+            }
+            builder.setItems(rows, (dialog, which) -> loadInBackground(() -> logs.read(ids[which]),
+                saved -> mJobMonitorDialog = com.termux.app.monitor.JobMonitorDialog.showSaved(this, saved))).show();
         });
     }
 
