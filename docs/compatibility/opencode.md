@@ -30,3 +30,10 @@ For a missing or broken launcher, the optional explicit install path requires a 
 ```
 
 The helper looks for `muse` on PATH and in common well-known installation directories. It checks the app’s compatibility adapters and installs the Termux PRoot, resolver and CA certificate packages when needed. The startup check exercises the PRoot Linux-root adapter before running the launcher’s help and version commands. Passing those checks does not verify sign-in, the interactive UI, or Meta’s sandbox. If the vendor installer or Linux runtime fails on your device, use a vendor-supported Linux setup and keep the Android compatibility diagnostics for the failure report.
+
+The no-network regression tests exercise each normal `run` entry point after
+setup, including a failed launch and a caller-initiated retry. The Muse
+fixture runs through the shipped Muse and Linux-root adapters with a
+simulated PRoot and checks its resolver, hosts and CA bindings. These fixtures
+do not exercise vendor binaries, accounts, an interactive TUI, or the vendor
+sandbox.

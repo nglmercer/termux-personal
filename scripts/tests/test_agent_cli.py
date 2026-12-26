@@ -136,6 +136,81 @@ class AgentCliTest(unittest.TestCase):
         self.assertEqual(success.returncode, 0, success.stderr)
         self.assertFalse(any("install -y" in call for call in self.calls()))
 
+    def test_opencode_normal_entry_point_preserves_exit_status_and_can_be_retried(self):
+        self.exe(self.prefix / "opencode-fixture", """
+            case "$*" in
+                --version) echo 2.5.0; exit ;;
+                --help) exit ;;
+            esac
+            [ "$#" -eq 0 ] && [ "$OPENCODE_DISABLE_AUTOUPDATE" = true ] || exit 91
+            printf "%s\n" 'opencode normal launch' >> "$TRACE"
+            exit "${FIXTURE_START_EXIT:-0}"
+        """)
+        self.assertNotEqual(0, self.invoke("run", "opencode").returncode)
+        self.assertEqual([], self.calls())
+        setup = self.invoke("install", "opencode")
+        self.assertEqual(0, setup.returncode, setup.stderr)
+        self.assertNotIn("opencode normal launch", self.calls())
+        failed = self.invoke("run", "opencode", FIXTURE_START_EXIT="17")
+        self.assertEqual(17, failed.returncode, failed.stderr)
+        self.assertEqual(1, self.calls().count("opencode normal launch"))
+        retried = self.invoke("run", "opencode")
+        self.assertEqual(0, retried.returncode, retried.stderr)
+        self.assertEqual(2, self.calls().count("opencode normal launch"))
+
+    def test_muse_normal_entry_point_reaches_the_versioned_program_via_the_real_adapters(self):
+        # Replace only the Android shebang for the two shipped adapters. The fake vendor
+        # launcher models the exec shim's handoff, while the PRoot fixture checks the
+        # actual Linux-root mappings before running the harmless versioned program.
+        for name in ("termux-muse-run", "termux-glibc-run"):
+            asset = SCRIPT.parent.parent / "compat-v3" / name
+            self.exe(self.compat / name, asset.read_text().split("\n", 1)[1])
+        self.exe(self.home / ".local/bin/muse", """
+            exec "$TERMUX_APP__FILES_DIR/compat-v3/termux-muse-run" "$HOME/.local/bin/muse-bin-1.4.28" "$@"
+        """)
+        self.exe(self.home / ".local/bin/muse-bin-1.4.28", """
+            [ "$TERMUX_MUSE_NATIVE" = 1 ] || exit 90
+            case "$*" in
+                --version) echo 1.4.28; exit ;;
+                --help) [ "$FIXTURE_IN_PROOT" = 1 ]; exit ;;
+            esac
+            [ "$#" -eq 0 ] && [ "$FIXTURE_IN_PROOT" = 1 ] || exit 91
+            printf "%s\n" 'muse normal launch' >> "$TRACE"
+            exit "${FIXTURE_START_EXIT:-0}"
+        """)
+        self.exe(self.prefix / "proot-fixture", """
+            [ "$1" = -r ] && [ -d "$2" ] && [ "$3" = -w ] && [ "$4" = "$HOME" ] || exit 92
+            shift 4
+            while [ "$1" = -b ]; do
+                case "$2" in
+                    "$PREFIX/etc/resolv.conf:/etc/resolv.conf") resolver=yes ;;
+                    "$PREFIX/etc/hosts:/etc/hosts") hosts=yes ;;
+                    "$PREFIX/etc/tls/cert.pem:/etc/ssl/certs/ca-certificates.crt") ca=yes ;;
+                esac
+                shift 2
+            done
+            [ "$resolver" = yes ] && [ "$hosts" = yes ] && [ "$ca" = yes ] || exit 93
+            export FIXTURE_IN_PROOT=1
+            exec "$@"
+        """)
+        absent = self.invoke("run", "muse")
+        self.assertNotEqual(0, absent.returncode)
+        self.assertIn("Run install muse", absent.stderr)
+        self.assertEqual([], self.calls())
+        failed_setup = self.invoke("install", "muse", FAIL_MUSE_APT="yes")
+        self.assertNotEqual(0, failed_setup.returncode)
+        self.assertFalse((self.bin / "proot").exists())
+        setup = self.invoke("install", "muse")
+        self.assertEqual(0, setup.returncode, setup.stderr)
+        self.assertNotIn("muse normal launch", self.calls())
+        failed_start = self.invoke("run", "muse", FIXTURE_START_EXIT="19")
+        self.assertEqual(19, failed_start.returncode, failed_start.stderr)
+        self.assertEqual(1, self.calls().count("muse normal launch"))
+        retried = self.invoke("run", "muse")
+        self.assertEqual(0, retried.returncode, retried.stderr)
+        self.assertEqual(2, self.calls().count("muse normal launch"))
+        self.assertEqual([], list((self.prefix / "tmp").glob("termux-glibc-root.*")))
+
     def test_muse_executes_only_a_checksum_verified_local_installer(self):
         installer = self.root / "official installer fixture"
         self.exe(installer, '''
