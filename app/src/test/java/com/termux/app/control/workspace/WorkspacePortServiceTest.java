@@ -103,12 +103,26 @@ public class WorkspacePortServiceTest {
         assertCode("LIMIT_REACHED", () -> ports.open(null, freePort(), target, false));
         assertTrue(ports.closeProxy(opened.get(0).id));
         assertFalse("closing twice is harmless", ports.closeProxy(opened.get(0).id));
-        WorkspacePortService.Proxy again = ports.open(null, opened.get(0).listenPort, target, false);
+        // Closing a listening Java socket wakes its accept thread asynchronously.
+        // Test eventual reuse of the same port, while still failing if the listener leaks.
+        WorkspacePortService.Proxy again = reopenAfterClose(opened.get(0).listenPort, target);
         assertNotNull(again);
         assertTrue(ports.closeProxy(opened.get(1).id)); // make room so the port check, not the limit, is what refuses
         assertCode("CONFLICT", () -> ports.open(null, again.listenPort, target, false));
         try (ServerSocket taken = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             assertCode("CONFLICT", () -> { ports.closeProxy(again.id); return ports.open(null, taken.getLocalPort(), target, false); });
+        }
+    }
+
+    private WorkspacePortService.Proxy reopenAfterClose(int listen, int target) throws Exception {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+        while (true) {
+            try {
+                return ports.open(null, listen, target, false);
+            } catch (WorkspacePortService.PortException e) {
+                if (!"CONFLICT".equals(e.code) || System.nanoTime() >= deadline) throw e;
+                Thread.sleep(10);
+            }
         }
     }
 

@@ -54,6 +54,7 @@ import com.termux.shared.activity.media.AppCompatActivityUtils;
 import com.termux.shared.data.IntentUtils;
 import com.termux.shared.android.PermissionUtils;
 import com.termux.shared.data.DataUtils;
+import com.termux.shared.interact.ShareUtils;
 import com.termux.shared.termux.TermuxConstants;
 import com.termux.shared.termux.TermuxConstants.TERMUX_APP.TERMUX_ACTIVITY;
 import com.termux.app.activities.HelpActivity;
@@ -1500,14 +1501,32 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
     private void showCompatibilityMenu() {
-        CharSequence[] actions = {getString(R.string.compat_overview_title), getString(R.string.compat_network_title), getString(R.string.compat_runtime_title), getString(R.string.compat_auth_title), getString(R.string.compat_audio_title)};
+        CharSequence[] actions = {getString(R.string.compat_overview_title), getString(R.string.compat_network_title), getString(R.string.compat_runtime_title), getString(R.string.compat_auth_title), getString(R.string.compat_audio_title), getString(R.string.compat_agent_cli_title)};
         new AlertDialog.Builder(this).setTitle(R.string.compat_title).setItems(actions, (dialog, which) -> {
             if (which == 0) showCompatibilityOverview();
             else if (which == 1) showCompatibilityNetwork();
             else if (which == 2) showExecutableInspector();
             else if (which == 3) showCompatibilityAuthentication();
-            else if (mAudio != null) mAudio.show();
+            else if (which == 4 && mAudio != null) mAudio.show();
+            else if (which == 5) showAgentCliCommands();
         }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void showAgentCliCommands() {
+        com.termux.app.compat.cli.WebCommandShim.Status status = com.termux.app.compat.cli.WebCommandShim.ensureAgentCli(this);
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(R.string.compat_agent_cli_title)
+            .setPositiveButton(android.R.string.ok, null);
+        if (status != com.termux.app.compat.cli.WebCommandShim.Status.READY) {
+            dialog.setMessage(getString(R.string.compat_agent_cli_unavailable, status.name())).show();
+            return;
+        }
+        String command = "\"$TERMUX_APP__FILES_DIR/compat-v4/termux-agent-cli\"";
+        String install = command + " install opencode";
+        String doctor = command + " doctor muse";
+        dialog.setMessage(getString(R.string.compat_agent_cli_commands, install, doctor, command))
+            .setNegativeButton(R.string.compat_agent_cli_copy_opencode, (d, w) -> ShareUtils.copyTextToClipboard(this, install))
+            .setNeutralButton(R.string.compat_agent_cli_copy_muse, (d, w) -> ShareUtils.copyTextToClipboard(this, doctor))
+            .show();
     }
 
     private void showCompatibilityOverview() {

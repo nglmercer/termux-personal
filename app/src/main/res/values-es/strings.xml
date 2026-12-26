@@ -27,4 +27,20 @@
     <string name="jobs_saved_duration">Duración: %1$s</string>
     <string name="jobs_saved_checkpoint">La tarea o la captura de su salida seguía activa al guardar.</string>
     <string name="jobs_saved_truncated">[se omitió la salida anterior]</string>
+    <string name="web_link_mode_title">Abrir enlaces web en</string>
+    <string name="web_link_external">Navegador de Android (predeterminado)</string>
+    <string name="web_link_loopback_unavailable">Este WebView de Android no puede aislar las vistas previas locales. Usa el botón del navegador para abrir esta dirección.</string>
+    <string name="web_link_embedded">WebView de Termux para HTTPS y vistas previas locales</string>
+    <string name="web_link_open">Abrir una dirección web</string>
+    <string name="web_link_open_summary">Usa el visor elegido para los enlaces que abras aquí o desde la terminal.</string>
+    <string name="web_link_submit">Abrir</string>
+    <string name="web_link_navigation_blocked">La página intentó salir del sitio original. Usa el navegador para continuar.</string>
+    <string name="clipboard_unavailable">El portapapeles de Android no está disponible. Vuelve a la terminal e inténtalo de nuevo.</string>
+    <string name="clipboard_empty">El portapapeles de Android está vacío.</string>
+    <string name="clipboard_paste_busy">La terminal no pudo aceptar el texto. Inténtalo de nuevo.</string>
+    <string name="compat_agent_cli_title">OpenCode y Muse Code</string>
+    <string name="compat_agent_cli_unavailable">El asistente de instalación no está disponible (%1$s).</string>
+    <string name="compat_agent_cli_commands">Instala el paquete nativo de OpenCode o diagnostica el lanzador de Muse en tu terminal.\n\n%1$s\n\n%2$s\n\nEjecuta %3$s sin argumentos para ver todos los comandos.</string>
+    <string name="compat_agent_cli_copy_opencode">Copiar instalación de OpenCode</string>
+    <string name="compat_agent_cli_copy_muse">Copiar diagnóstico de Muse</string>
 </resources>

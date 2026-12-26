@@ -47,7 +47,7 @@ The reference backend, `tools/termux-service-example/server.mjs` (Node.js 18+, n
 ## Network exposure and Android traffic policy
 
 * Nothing new listens on the LAN. Termux's own relay (`workspace.service.proxy`) still binds loopback unless `confirmLan` is given.
-* The app targets SDK 28, so cleartext HTTP is blocked by default on Android 9+. `res/xml/network_security_config.xml` permits cleartext **only** to `127.0.0.1` (needed by local clients in the app process, such as an opt-in viewer); `localhost` and every other host keep the default, and trust anchors are unchanged. Android 7.0–8.1 apply the same file; on Android 5–6 (no network security config) cleartext was already allowed by default.
+* On Android 7.0 and later, `res/xml/network_security_config.xml` disables cleartext by default and explicitly allows `localhost`, `127.0.0.1` and `[::1]`. Trust anchors are unchanged. The authenticated Workspace viewer uses `127.0.0.1`. User-opened loopback previews require Android 8.0 or later and a dedicated WebView profile to keep Workspace cookies separate. Android 5–6 do not apply the network security config.
 
 ## Limits, stated plainly
 
@@ -82,7 +82,7 @@ From the Workspaces dialog, *Services* lists every service that declares a port,
 * **Open in browser** hands the plain `http://127.0.0.1:PORT/` to the user's browser. The browser never receives the credential: a backend that requires it must offer its own login, or be opened in the viewer. This is the simplest option and needs nothing new from the app.
 * **Open in Termux viewer** opens `ServiceViewerActivity`, which is not exported and receives only the workspace and service IDs. It reads the endpoint inside the app process and sends the credential once, as the `Authorization` header of the first page load; the backend turns it into its session cookie for the page's own requests and WebSocket. The credential is never in a URL, intent, title or log.
 
-The viewer shows one origin. Pages of that origin load inside; other `http(s)` links open in the browser; every other scheme (`file:`, `content:`, `intent:`, `javascript:`, URLs with user info) is refused (`ServiceViewerPolicy`). It has no JavaScript bridge, no file or content access, no mixed content, no third-party cookies and no saved form data, and permits cleartext only through the `127.0.0.1` network security rule above.
+The viewer shows one origin. Pages of that origin load inside; other `http(s)` links open in the browser; every other scheme (`file:`, `content:`, `intent:`, `javascript:`, URLs with user info) is refused (`ServiceViewerPolicy`). It has no JavaScript bridge, no file or content access, no mixed content, no third-party cookies and no saved form data, and uses the `127.0.0.1` loopback rule and the Workspace endpoint contract above.
 
 Lifecycle: nothing reloads automatically. On every resume the viewer compares the shown run with the current one: if the service restarted it says that the page belongs to the previous run and that anything being sent may or may not have been done; if it stopped it says so. *Reload* is a fresh GET of the root, never a resubmission. After the app process dies the page is not restored. If Android System WebView is missing, the viewer says so and the browser option remains.
 

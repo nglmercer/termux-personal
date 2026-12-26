@@ -582,4 +582,28 @@
     <string name="jobs_export_with_output">Include output</string>
     <string name="jobs_export_failed">Could not build the report.</string>
     <string name="jobs_unknown">unknown</string>
+    <string name="web_link_mode_title">Open web links in</string>
+    <string name="web_link_external">Android browser (default)</string>
+    <string name="web_link_loopback_unavailable">This Android WebView cannot isolate local previews. Use the browser button to open this address.</string>
+    <string name="web_link_embedded">Termux WebView for HTTPS and local previews</string>
+    <string name="web_link_open">Open a web address</string>
+    <string name="web_link_open_summary">Use the selected viewer for links opened here or from the terminal.</string>
+    <string name="web_link_submit">Open</string>
+    <string name="web_link_navigation_blocked">This page tried to leave its original site. Use the browser to continue.</string>
+    <string name="clipboard_unavailable">Android clipboard unavailable. Focus the terminal and try again.</string>
+    <string name="clipboard_empty">The Android clipboard is empty.</string>
+    <string name="clipboard_paste_busy">The terminal could not accept the paste. Try again.</string>
+    <string-array name="web_link_modes">
+        <item>@string/web_link_external</item>
+        <item>@string/web_link_embedded</item>
+    </string-array>
+    <string-array name="web_link_mode_values" translatable="false">
+        <item>external</item>
+        <item>embedded</item>
+    </string-array>
+    <string name="compat_agent_cli_title">OpenCode and Muse Code</string>
+    <string name="compat_agent_cli_unavailable">CLI setup helper unavailable (%1$s).</string>
+    <string name="compat_agent_cli_commands">Install the native OpenCode package or diagnose the Muse launcher in your terminal.\n\n%1$s\n\n%2$s\n\nRun %3$s without arguments for all commands.</string>
+    <string name="compat_agent_cli_copy_opencode">Copy OpenCode install</string>
+    <string name="compat_agent_cli_copy_muse">Copy Muse diagnostics</string>
 </resources>

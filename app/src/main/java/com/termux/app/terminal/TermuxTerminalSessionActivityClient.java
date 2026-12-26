@@ -19,6 +19,7 @@ import android.widget.ListView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.lifecycle.Lifecycle;
 
 import com.termux.R;
 import com.termux.app.terminal.clipboard.ImagePreview;
@@ -222,24 +223,45 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
         }
     }
 
+    private boolean terminalIsForeground() {
+        return mActivity.isVisible() && mActivity.getLifecycle().getCurrentState() == Lifecycle.State.RESUMED;
+    }
+
     @Override
     public void onCopyTextToClipboard(@NonNull TerminalSession session, String text) {
-        if (!mActivity.isVisible()) return;
-
-        ShareUtils.copyTextToClipboard(mActivity, text);
+        if (!terminalIsForeground() ||
+            session != mActivity.getCurrentSession() || text == null) return;
+        try {
+            ShareUtils.copyTextToClipboard(mActivity, text);
+        } catch (RuntimeException unavailable) {
+            mActivity.showToast(mActivity.getString(R.string.clipboard_unavailable), true);
+        }
     }
 
     @Override
     public void onPasteTextFromClipboard(@Nullable TerminalSession session) {
-        if (!mActivity.isVisible()) return;
+        if (!terminalIsForeground()) return;
 
-        TerminalSession target = session != null ? session : mActivity.getCurrentSession();
-        if (target == null || !target.isRunning() || target.getEmulator() == null) return;
+        TerminalSession target = mActivity.getCurrentSession();
+        if (target == null || (session != null && session != target) ||
+            !target.isRunning() || target.getEmulator() == null) return;
 
-        ClipboardManager clipboard = (ClipboardManager) mActivity.getSystemService(Context.CLIPBOARD_SERVICE);
-        if (clipboard == null) return;
-        ClipData clip = clipboard.getPrimaryClip();
-        if (clip == null || clip.getItemCount() == 0) return;
+        if (!mActivity.hasWindowFocus()) {
+            mActivity.showToast(mActivity.getString(R.string.clipboard_unavailable), true);
+            return;
+        }
+        ClipData clip;
+        try {
+            ClipboardManager clipboard = (ClipboardManager) mActivity.getSystemService(Context.CLIPBOARD_SERVICE);
+            clip = clipboard == null ? null : clipboard.getPrimaryClip();
+        } catch (RuntimeException unavailable) {
+            mActivity.showToast(mActivity.getString(R.string.clipboard_unavailable), true);
+            return;
+        }
+        if (clip == null || clip.getItemCount() == 0) {
+            mActivity.showToast(mActivity.getString(R.string.clipboard_empty), false);
+            return;
+        }
         ClipDescription description = clip.getDescription();
         ClipData.Item first = clip.getItemAt(0);
         CharSequence directText = first.getText();
@@ -265,14 +287,19 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
             return;
         }
         if (kind == ClipboardPastePolicy.Kind.TEXT) {
-            if (directText.length() > 0) target.getEmulator().paste(directText.toString());
+            if (directText.length() > 0) pasteClipboardText(target, directText.toString());
         } else if (kind == ClipboardPastePolicy.Kind.WEB_URI) {
-            target.getEmulator().paste(firstUri.toString());
+            pasteClipboardText(target, firstUri.toString());
         } else if (kind == ClipboardPastePolicy.Kind.TEXT_URI) {
             pasteTextUri(target, firstUri);
         } else {
             mActivity.showToast(mActivity.getString(R.string.clipboard_type_unsupported), true);
         }
+    }
+
+    private void pasteClipboardText(TerminalSession target, String text) {
+        if (!target.getEmulator().tryPaste(text))
+            mActivity.showToast(mActivity.getString(R.string.clipboard_paste_busy), true);
     }
 
     private void pasteTextUri(TerminalSession target, Uri uri) {
@@ -294,12 +321,12 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
                 boolean posted = new Handler(Looper.getMainLooper()).post(() -> {
                     TEXT_URI_IN_PROGRESS.set(false);
                     TermuxTerminalSessionActivityClient client = sVisibleImageClient.get();
-                    if (client == null || !client.mActivity.isVisible()) return;
+                    if (client == null || !client.terminalIsForeground() || !client.mActivity.hasWindowFocus()) return;
                     TerminalSession current = client.mActivity.getCurrentSession();
                     if (result == null) client.mActivity.showToast(client.mActivity.getString(R.string.clipboard_text_failed), true);
                     else if (current == null || !handle.equals(current.mHandle) || !current.isRunning() || current.getEmulator() == null)
                         client.mActivity.showToast(client.mActivity.getString(R.string.clipboard_text_session_changed), true);
-                    else if (!result.isEmpty()) current.getEmulator().tryPaste(result);
+                    else if (!result.isEmpty()) client.pasteClipboardText(current, result);
                 });
                 if (!posted) TEXT_URI_IN_PROGRESS.set(false);
             }, "TermuxClipboardTextImport").start();

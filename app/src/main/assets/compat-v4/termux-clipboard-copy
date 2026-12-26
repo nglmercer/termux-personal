@@ -1,0 +1,19 @@
+#!/system/bin/sh
+# Send UTF-8 stdin through the terminal's OSC 52 write path. No clipboard read IPC.
+set -eu
+prefix=${PREFIX:-/data/data/com.termux/files/usr}
+bin=$prefix/bin
+fail() { printf 'termux-clipboard-copy: %s\n' "$1" >&2; exit 1; }
+
+[ "$#" -eq 0 ] && [ ! -t 0 ] || fail 'Pipe UTF-8 text into this command from the visible Termux session.'
+# Write to the controlling terminal; never send the payload through redirected stdout.
+exec 3>/dev/tty
+stage=$("$bin/mktemp" "$prefix/tmp/termux-clipboard.XXXXXXXX") || fail 'Cannot stage clipboard input.'
+trap '"$bin/rm" -f -- "$stage"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+"$bin/head" -c 65537 > "$stage" || fail 'Cannot read input.'
+size=$("$bin/wc" -c < "$stage")
+[ "$size" -gt 0 ] && [ "$size" -le 65536 ] || fail 'Input must contain 1 to 65536 bytes.'
+encoded=$("$bin/base64" -w 0 "$stage") || fail 'Cannot encode input.'
+printf '\033]52;c;%s\007' "$encoded" >&3

@@ -22,6 +22,9 @@ public final class WebCommandShim {
     private static final String GLIBC_RUNNER_DIRECTORY = "compat-v3";
     private static final String GLIBC_RUNNER_NAME = "termux-glibc-run";
     private static final String MUSE_RUNNER_NAME = "termux-muse-run";
+    private static final String TOOL_DIRECTORY = "compat-v4";
+    private static final String AGENT_CLI_NAME = "termux-agent-cli";
+    private static final String CLIPBOARD_COPY_NAME = "termux-clipboard-copy";
     private static final String NAME = "termux-open-url";
     private static final int MAX_BYTES = 12 * 1024;
     private WebCommandShim() { }
@@ -41,6 +44,12 @@ public final class WebCommandShim {
             return status;
         } catch (IOException | RuntimeException e) { return Status.UNAVAILABLE; }
     }
+    public static synchronized Status ensureAgentCli(Context context) {
+        return ensureAsset(context, TOOL_DIRECTORY, AGENT_CLI_NAME);
+    }
+    public static synchronized Status ensureClipboardCopy(Context context) {
+        return ensureAsset(context, TOOL_DIRECTORY, CLIPBOARD_COPY_NAME);
+    }
     public static synchronized Status ensureAudio(Context context) {
         return ensureAsset(context, "compat-v2", "termux-audio-v5");
     }
@@ -59,7 +68,8 @@ public final class WebCommandShim {
     static Status install(File filesDir, String directoryName, String name, byte[] expected) {
         boolean supported = (DIRECTORY.equals(directoryName) && (NAME.equals(name) || "termux-compat".equals(name) || "termux-run-clean".equals(name))) ||
             ("compat-v2".equals(directoryName) && ("termux-run-clean".equals(name) || "termux-compat".equals(name) || GLIBC_RUNNER_NAME.equals(name) || "termux-audio-v5".equals(name))) ||
-            (GLIBC_RUNNER_DIRECTORY.equals(directoryName) && (GLIBC_RUNNER_NAME.equals(name) || MUSE_RUNNER_NAME.equals(name)));
+            (GLIBC_RUNNER_DIRECTORY.equals(directoryName) && (GLIBC_RUNNER_NAME.equals(name) || MUSE_RUNNER_NAME.equals(name))) ||
+            (TOOL_DIRECTORY.equals(directoryName) && (AGENT_CLI_NAME.equals(name) || CLIPBOARD_COPY_NAME.equals(name)));
         if (filesDir == null || !supported || expected == null || expected.length == 0 || expected.length > MAX_BYTES) return Status.UNAVAILABLE;
         File directory = new File(filesDir, directoryName);
         try {
