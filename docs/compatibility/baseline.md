@@ -74,7 +74,7 @@ Statically linked Linux executables cannot be affected by `LD_PRELOAD`, so the e
 
 The first form uses the literal path; the second resolves the name through `PATH` before invoking proot and requires an absolute result. The helper requires the installed `proot` package, a readable `$PREFIX/etc/resolv.conf`, `$PREFIX/etc/hosts`, and the `$PREFIX/tmp` directory. For the selected command and its children it binds the Termux resolver file to `/etc/resolv.conf`, the hosts file to `/etc/hosts`, and the Termux temporary directory to `/tmp`. When `SSL_CERT_FILE` is unset, it also requires `$PREFIX/etc/tls/cert.pem`, selects that bundle for the child, and binds it to several common Linux CA-file paths (`/etc/ssl/certs/ca-certificates.crt`, `/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem`, `/etc/pki/tls/certs/ca-bundle.crt`, `/etc/ssl/ca-bundle.pem`, `/etc/pki/tls/cacert.pem`, and `/etc/ssl/cert.pem`). An existing `SSL_CERT_FILE`, including an empty value, is preserved and disables those bundle bindings. No shell profile, package file, or persistent resolver/trust configuration is modified. The bindings are path translations, not additional Android privileges; a child that writes to those paths writes to the bound Termux files subject to normal permissions.
 
-Muse Code's official launcher works with the regular `muse` command in a Termux session. Termux recognizes the launcher's versioned binary and uses PRoot with a readable Linux root automatically. On first use, it installs PRoot from the configured Termux repositories if needed. A version check runs without provisioning PRoot.
+Termux recognizes the official Muse launcher's versioned Linux binary and attempts to run it with a readable PRoot Linux root. The launcher can install PRoot from the configured Termux repositories if needed. A version check skips PRoot. Use the [CLI setup helper](opencode.md) to prepare the runtime before launching and to check the adapter and launcher without signing in.
 
 Other programs that need to open the root directory can opt into the same readable temporary Linux root:
 
@@ -191,3 +191,27 @@ See [TLS diagnostics and per-process CA configuration](tls.md) for tool-specific
 See [local audio](audio.md) for opt-in playback and microphone input without X11.
 
 For OpenCode installation and update paths, see [updating OpenCode](opencode.md).
+
+### Native clipboard and web links
+
+Use Copy or Paste in the terminal selection toolbar, a physical keyboard's
+dedicated Copy and Paste keys, or the existing `PASTE` extra key. Android
+clipboard reads require the terminal to be in the foreground and focused.
+Terminal paste still supports bracketed paste and the existing image import
+flow. Native text copy is also available from a pipeline in the visible
+terminal session with up to 64 KiB of UTF-8 text.
+
+```sh
+printf '%s' 'Text to copy' | "$TERMUX_APP__FILES_DIR/compat-v4/termux-clipboard-copy"
+```
+
+The pipeline uses the terminal's existing OSC 52 copy path and cannot read
+the Android clipboard. Use it in a direct Termux session. Multiplexers may
+require OSC 52 forwarding.
+
+Settings offers an Android browser or the integrated WebView for explicitly
+opened HTTPS links. Try **Open a web address** in Settings or long-press an
+address in the terminal's URL list. The embedded page stays on its starting
+origin and has an Android browser button. CLI authentication links continue
+through the Android browser. Workspace services retain their local viewer
+and separate authentication flow.

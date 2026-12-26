@@ -1,0 +1,206 @@
+#!/system/bin/sh
+# Opt-in first-run setup from the Termux shell. Never use an unpinned remote script.
+set -eu
+export LC_ALL=C
+prefix=${PREFIX:-/data/data/com.termux/files/usr}
+files=${TERMUX_APP__FILES_DIR:-/data/data/com.termux/files}
+bin=$prefix/bin
+
+fail() {
+    printf 'termux-agent-cli: %s\n' "$1" >&2
+    exit 1
+}
+
+usage() {
+    printf '%s\n' 'Usage: termux-agent-cli {doctor|install|repair|run} {opencode|muse} [ARGS...]' \
+        'For a missing or broken Muse launcher, provide INSTALLER_FILE SHA256 to install or repair.'
+    exit 2
+}
+
+apt_install() {
+    "$bin/apt-get" -o DPkg::Lock::Timeout=60 install -y "$@" && return
+    "$bin/apt-get" -o DPkg::Lock::Timeout=60 update &&
+        "$bin/apt-get" -o DPkg::Lock::Timeout=60 install -y "$@"
+}
+
+find_opencode_candidate() {
+    # shellcheck disable=SC2016
+    "$bin/apt-cache" policy opencode | "$bin/awk" '$1 == "Candidate:" && $2 != "(none)" { print $2 }'
+}
+
+opencode_package_state() {
+    "$bin/dpkg-query" -W -f="\${Status}" opencode 2>/dev/null || :
+}
+
+opencode_doctor() {
+    package_state=$(opencode_package_state)
+    printf 'Termux package: %s\n' "${package_state:-not installed}"
+    candidate=$(find_opencode_candidate)
+    printf 'APT candidate: %s\n' "${candidate:-none (try install to refresh APT indexes)}"
+    found=$(command -v opencode || :)
+    if [ -n "$found" ] && [ "$found" != "$bin/opencode" ]; then
+        printf 'PATH selects another OpenCode (%s). Use the run subcommand for the Termux package.\n' "$found"
+    fi
+}
+
+probe_opencode() {
+    [ -x "$bin/opencode" ] &&
+        [ "$(opencode_package_state)" = 'install ok installed' ] &&
+        OPENCODE_DISABLE_AUTOUPDATE=true "$bin/timeout" -k 5 45 "$bin/opencode" --version &&
+        OPENCODE_DISABLE_AUTOUPDATE=true "$bin/timeout" -k 5 45 "$bin/opencode" --help >/dev/null
+}
+
+setup_opencode() {
+    state=$(opencode_package_state)
+    if [ "$state" != 'install ok installed' ] && [ "$state" != 'install ok unpacked' ] &&
+        { [ -e "$bin/opencode" ] || [ -L "$bin/opencode" ]; }; then
+        fail "An unmanaged file occupies $bin/opencode. Move it aside to let APT manage that path."
+    fi
+    candidate=$(find_opencode_candidate)
+    if [ -z "$candidate" ]; then
+        "$bin/apt-get" -o DPkg::Lock::Timeout=60 update ||
+            fail 'Cannot refresh Termux APT indexes. Check your configured mirror and network.'
+        candidate=$(find_opencode_candidate)
+    fi
+    [ -n "$candidate" ] || fail 'No native OpenCode package candidate. Check the official Termux main repository and your ABI.'
+    if [ "$action" = repair ] && [ "$state" = 'install ok installed' ]; then
+        # Reinstall the version already on the device. The normal package installer handles upgrades.
+        installed=$("$bin/dpkg-query" -W -f="\${Version}" opencode)
+        apt_install --reinstall "opencode=$installed" ||
+            fail 'APT cannot reinstall this version. Check your mirror or upgrade OpenCode with pkg upgrade opencode.'
+    else
+        if "$bin/apt-get" -o DPkg::Lock::Timeout=60 install -y "opencode=$candidate"; then return; fi
+        # A rolling mirror can remove the package version in a locally cached index.
+        "$bin/apt-get" -o DPkg::Lock::Timeout=60 update ||
+            fail 'Cannot refresh Termux APT indexes. Check your configured mirror and network.'
+        candidate=$(find_opencode_candidate)
+        if [ -z "$candidate" ] || ! "$bin/apt-get" -o DPkg::Lock::Timeout=60 install -y "opencode=$candidate"; then
+            fail 'APT could not install the selected native OpenCode version.'
+        fi
+    fi
+}
+
+find_muse() {
+    found=$(command -v muse || :)
+    case "$found" in /*) [ -f "$found" ] && [ -x "$found" ] && { printf '%s\n' "$found"; return; } ;; esac
+    for found in "$HOME/.local/bin/muse" "$HOME/.muse/bin/muse" "$HOME/.muse-code/bin/muse"; do
+        if [ -f "$found" ] && [ -x "$found" ]; then printf '%s\n' "$found"; return; fi
+    done
+    return 1
+}
+
+muse_runtime_present() {
+    [ -x "$bin/proot" ] &&
+        [ -x "$files/compat-v3/termux-muse-run" ] && [ -x "$files/compat-v3/termux-glibc-run" ] &&
+        [ -r "$prefix/etc/resolv.conf" ] && [ -r "$prefix/etc/hosts" ] && [ -d "$prefix/tmp" ] &&
+        [ -r "${SSL_CERT_FILE-$prefix/etc/tls/cert.pem}" ] && [ -n "${TERMUX_GLIBC_EXEC-}" ] &&
+        [ -r "$TERMUX_GLIBC_EXEC" ]
+}
+
+probe_muse() {
+    [ -n "$muse" ] && muse_runtime_present &&
+        "$bin/timeout" -k 5 20 "$files/compat-v3/termux-glibc-run" --linux-root -- "$bin/true" &&
+        "$bin/timeout" -k 5 45 "$muse" --help >/dev/null &&
+        "$bin/timeout" -k 5 45 "$muse" --version
+}
+
+install_muse_script() {
+    [ "$#" -eq 2 ] || fail 'Provide the official Meta installer file and a trusted SHA-256. Android binaries and a versioned installer are not published in the vendor documentation.'
+    [ -f "$1" ] && [ -r "$1" ] || fail 'Installer file is not readable.'
+    digest=$2
+    [ "${#digest}" -eq 64 ] || fail 'Expected a 64-character lowercase SHA-256.'
+    case "$digest" in *[!0-9a-f]*) fail 'Expected a lowercase SHA-256.' ;; esac
+    # Verify and execute the same private copy, even when the source is on shared storage.
+    stage=$("$bin/mktemp" -d "$prefix/tmp/termux-muse.XXXXXXXX") || fail 'Cannot stage installer.'
+    trap '"$bin/rm" -rf -- "$stage"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    "$bin/cp" -- "$1" "$stage/install.sh" || fail 'Cannot stage installer.'
+    result=$("$bin/sha256sum" "$stage/install.sh") || fail 'Cannot verify installer.'
+    [ "${result%% *}" = "$digest" ] || fail 'Installer SHA-256 mismatch.'
+    "$bin/bash" "$stage/install.sh" || fail 'Meta installer failed. Check its output for unsupported platform or download errors.'
+}
+
+[ "$#" -ge 2 ] || usage
+action=$1 tool=$2
+shift 2
+case "$action" in doctor|install|repair|run) ;; *) usage ;; esac
+case "$tool" in opencode|muse) ;; *) usage ;; esac
+case "$action:$tool" in
+    run:*) ;;
+    install:muse|repair:muse) [ "$#" -eq 0 ] || [ "$#" -eq 2 ] || usage ;;
+    *) [ "$#" -eq 0 ] || usage ;;
+esac
+
+arch=$("$bin/dpkg" --print-architecture) || fail 'Cannot identify the Termux package ABI.'
+case "$tool:$arch" in
+    opencode:aarch64|opencode:x86_64|muse:aarch64|muse:x86_64) ;;
+    *) fail "$tool has no supported installation path for the Termux ABI $arch." ;;
+esac
+if [ "$action" != run ]; then printf '%s on Termux %s\n' "$tool" "$arch"; fi
+case "$action" in
+    install|repair)
+        exec 8>>"$prefix/tmp/termux-$tool-setup.lock"
+        "$bin/flock" -w 60 8 || fail 'Another setup is running. Wait for it to finish and retry.' ;;
+esac
+
+if [ "$tool" = opencode ]; then
+    case "$action" in
+        run)
+            [ -x "$bin/opencode" ] &&
+                [ "$(opencode_package_state)" = 'install ok installed' ] ||
+                fail 'Install the native Termux package first.'
+            export OPENCODE_DISABLE_AUTOUPDATE=true
+            exec "$bin/opencode" "$@" ;;
+        install|repair)
+            if ! probe_opencode; then
+                setup_opencode
+            else
+                opencode_doctor
+                exit 0
+            fi ;;
+    esac
+    opencode_doctor
+    probe_opencode || fail 'Native OpenCode startup probe failed. Try repair and inspect the error above.'
+    printf '%s\n' 'Version and help checks passed. Authentication and interactive startup were not tested.'
+    exit 0
+fi
+
+muse=$(find_muse || :)
+case "$action" in
+    run)
+        if [ -z "$muse" ] || ! muse_runtime_present; then
+            fail 'Run install muse to prepare the launcher and the PRoot runtime.'
+        fi
+        exec "$muse" "$@" ;;
+    install|repair)
+        if [ -z "$muse" ] && [ "$#" -eq 0 ]; then
+            fail 'Muse launcher not found. Review the official Meta installer and pass its local file and trusted SHA-256, or use a vendor-supported Linux environment.'
+        fi
+        if [ ! -x "$bin/proot" ] || [ ! -r "$prefix/etc/tls/cert.pem" ] ||
+            [ ! -r "$prefix/etc/resolv.conf" ] || [ ! -r "$prefix/etc/hosts" ]; then
+            apt_install proot ca-certificates resolv-conf ||
+                fail 'Cannot install Muse runtime dependencies. Check your Termux mirror and retry.'
+            if [ ! -r "$prefix/etc/resolv.conf" ] || [ ! -r "$prefix/etc/hosts" ]; then
+                apt_install --reinstall -o Dpkg::Options::=--force-confmiss resolv-conf ||
+                    fail 'Cannot restore the missing resolver files.'
+            fi
+        fi
+        muse_runtime_present ||
+            fail 'Muse needs the Termux Personal PRoot and exec adapters. Update the app and open a new terminal session.'
+        if ! probe_muse; then
+            if [ "$#" -ne 2 ]; then
+                fail 'Muse launcher failed its startup check. Use repair with a reviewed Meta installer and trusted SHA-256, or use supported Linux.'
+            fi
+            install_muse_script "$@"
+            muse=$(find_muse || :)
+        else
+            printf 'Muse launcher: %s\n' "$muse"
+            printf '%s\n' 'Help and version checks passed. Authentication, interactive startup and vendor sandbox were not tested.'
+            exit 0
+        fi ;;
+esac
+printf 'Muse launcher: %s\n' "${muse:-not found}"
+muse_runtime_present || fail 'PRoot or Termux compatibility files are unavailable. Run install muse to prepare the runtime.'
+probe_muse || fail 'Muse failed its help or version check. The Linux runtime may be incompatible with this Android device.'
+printf '%s\n' 'Help and version checks passed. Authentication, interactive startup and vendor sandbox were not tested.'

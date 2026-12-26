@@ -18,6 +18,20 @@
         app:summary="@string/extra_keys_editor_settings_summary"
         app:persistent="false"/>
 
+    <ListPreference
+        app:key="web_link_mode"
+        app:title="@string/web_link_mode_title"
+        app:entries="@array/web_link_modes"
+        app:entryValues="@array/web_link_mode_values"
+        app:defaultValue="external"
+        app:useSimpleSummaryProvider="true"/>
+
+    <Preference
+        app:key="web_link_open"
+        app:title="@string/web_link_open"
+        app:summary="@string/web_link_open_summary"
+        app:persistent="false"/>
+
     <Preference
         app:key="termux_api"
         app:title="@string/termux_api_preferences_title"

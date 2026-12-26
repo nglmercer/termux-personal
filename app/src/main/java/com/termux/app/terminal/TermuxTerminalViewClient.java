@@ -757,7 +757,7 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
             ShareUtils.openUrl(mActivity, url);
             return;
         }
-        AndroidUrlLauncher.Status status = AndroidUrlLauncher.openOrQueue(url);
+        AndroidUrlLauncher.Status status = com.termux.app.viewer.WebLinkActivity.openFromUserAction(mActivity, url);
         if (status != AndroidUrlLauncher.Status.DISPATCHED_UNCONFIRMED && status != AndroidUrlLauncher.Status.QUEUED_FOR_USER)
             Toast.makeText(mActivity, mActivity.getString(R.string.compat_url_failed, status.name()), Toast.LENGTH_LONG).show();
     }

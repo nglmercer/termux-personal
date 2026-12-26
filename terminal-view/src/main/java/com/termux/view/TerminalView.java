@@ -826,6 +826,21 @@ public final class TerminalView extends View {
         if (TERMINAL_VIEW_KEY_LOGGING_ENABLED)
             mClient.logInfo(LOG_TAG, "onKeyDown(keyCode=" + keyCode + ", isSystem()=" + event.isSystem() + ", event=" + event + ")");
         if (mEmulator == null) return true;
+        if (keyCode == KeyEvent.KEYCODE_COPY) {
+            String selection = getSelectedText();
+            if (event.getRepeatCount() == 0 && selection != null) {
+                mTermSession.onCopyTextToClipboard(selection);
+                stopTextSelectionMode();
+            }
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_PASTE) {
+            if (event.getRepeatCount() == 0) {
+                stopTextSelectionMode();
+                mTermSession.onPasteTextFromClipboard();
+            }
+            return true;
+        }
         if (isSelectingText()) {
             stopTextSelectionMode();
         }

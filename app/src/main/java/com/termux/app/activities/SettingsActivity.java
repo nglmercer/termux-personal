@@ -3,6 +3,11 @@ package com.termux.app.activities;
 import android.content.Context;
 import android.os.Bundle;
 import android.os.Environment;
+import android.text.InputType;
+import android.widget.EditText;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AlertDialog;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
@@ -11,6 +16,8 @@ import androidx.preference.PreferenceFragmentCompat;
 
 import com.termux.R;
 import com.termux.app.TermuxActivity;
+import com.termux.app.compat.AndroidUrlLauncher;
+import com.termux.app.viewer.WebLinkActivity;
 import com.termux.shared.activities.ReportActivity;
 import com.termux.shared.file.FileUtils;
 import com.termux.shared.models.ReportInfo;
@@ -68,6 +75,23 @@ public class SettingsActivity extends AppCompatActivity {
             Preference keyEditor = findPreference("extra_keys_editor");
             if (keyEditor != null) keyEditor.setOnPreferenceClickListener(preference -> {
                 startActivity(new android.content.Intent(context, ExtraKeysEditorActivity.class));
+                return true;
+            });
+
+            Preference webLink = findPreference("web_link_open");
+            if (webLink != null) webLink.setOnPreferenceClickListener(preference -> {
+                EditText address = new EditText(requireContext());
+                address.setSingleLine(true);
+                address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+                address.setHint("https://");
+                new AlertDialog.Builder(requireContext()).setTitle(R.string.web_link_open).setView(address)
+                    .setPositiveButton(R.string.web_link_submit, (dialog, which) -> {
+                        AndroidUrlLauncher.Status status = WebLinkActivity.openFromUserAction(requireActivity(),
+                            address.getText().toString().trim());
+                        if (status != AndroidUrlLauncher.Status.DISPATCHED_UNCONFIRMED)
+                            Toast.makeText(requireContext(), getString(R.string.compat_url_failed, status.name()), Toast.LENGTH_LONG).show();
+                    })
+                    .setNegativeButton(android.R.string.cancel, null).show();
                 return true;
             });
 

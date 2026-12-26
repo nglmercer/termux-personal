@@ -19,6 +19,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.termux.R;
+import com.termux.app.compat.cli.WebCommandShim;
 import com.termux.app.event.SystemEventReceiver;
 import com.termux.app.terminal.SessionExitRegistry;
 import com.termux.app.terminal.TermuxTerminalSessionActivityClient;
@@ -171,12 +172,14 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
         // Keeps the app-owned shell profile current after app updates; sessions started later pick it up.
         new Thread(() -> {
             // The URL shim is inert until explicitly selected through PATH or BROWSER.
-            com.termux.app.compat.cli.WebCommandShim.ensure(getApplicationContext());
-            com.termux.app.compat.cli.WebCommandShim.ensureDoctor(getApplicationContext());
-            com.termux.app.compat.cli.WebCommandShim.ensureDoctorV2(getApplicationContext());
-            com.termux.app.compat.cli.WebCommandShim.ensureRuntimeAdapter(getApplicationContext());
-            com.termux.app.compat.cli.WebCommandShim.ensureRuntimeAdapterV2(getApplicationContext());
-            com.termux.app.compat.cli.WebCommandShim.ensureGlibcRunner(getApplicationContext());
+            WebCommandShim.ensure(getApplicationContext());
+            WebCommandShim.ensureDoctor(getApplicationContext());
+            WebCommandShim.ensureDoctorV2(getApplicationContext());
+            WebCommandShim.ensureRuntimeAdapter(getApplicationContext());
+            WebCommandShim.ensureRuntimeAdapterV2(getApplicationContext());
+            WebCommandShim.ensureGlibcRunner(getApplicationContext());
+            WebCommandShim.ensureAgentCli(getApplicationContext());
+            WebCommandShim.ensureClipboardCopy(getApplicationContext());
             ShellCompatibility.ensure();
         }, "TermuxShellCompat").start();
 

@@ -124,6 +124,12 @@
             android:label="@string/title_activity_termux_settings"
             android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
 
+        <activity
+            android:name=".app.viewer.WebLinkActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:label="@string/web_link_mode_title" />
+
         <!-- Opt-in viewer for a workspace service's own web interface; reachable only from inside the app. -->
         <activity
             android:name=".app.viewer.ServiceViewerActivity"
