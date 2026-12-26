@@ -210,8 +210,12 @@ the Android clipboard. Use it in a direct Termux session. Multiplexers may
 require OSC 52 forwarding.
 
 Settings offers an Android browser or the integrated WebView for explicitly
-opened HTTPS links. Try **Open a web address** in Settings or long-press an
-address in the terminal's URL list. The embedded page stays on its starting
-origin and has an Android browser button. CLI authentication links continue
-through the Android browser. Workspace services retain their local viewer
-and separate authentication flow.
+opened HTTPS links and local previews. Try **Open a web address** in Settings
+or long-press an address in the terminal’s URL list. Local HTTP previews
+accept `localhost`, `127.0.0.1` and `[::1]` on any valid port. They need
+Android 8.0 or later and a WebView provider that supports separate profiles.
+The preview profile keeps dev servers apart from Workspace authentication
+cookies. If the provider cannot isolate the preview, use the Android browser
+button in the viewer. Top-level navigation stays on the starting scheme,
+host and port. CLI authentication links continue through the Android browser.
+Workspace services retain their separate viewer and authentication flow.

@@ -584,7 +584,8 @@
     <string name="jobs_unknown">unknown</string>
     <string name="web_link_mode_title">Open web links in</string>
     <string name="web_link_external">Android browser (default)</string>
-    <string name="web_link_embedded">Termux WebView for HTTPS links</string>
+    <string name="web_link_loopback_unavailable">This Android WebView cannot isolate local previews. Use the browser button to open this address.</string>
+    <string name="web_link_embedded">Termux WebView for HTTPS and local previews</string>
     <string name="web_link_open">Open a web address</string>
     <string name="web_link_open_summary">Use the selected viewer for links opened here or from the terminal.</string>
     <string name="web_link_submit">Open</string>

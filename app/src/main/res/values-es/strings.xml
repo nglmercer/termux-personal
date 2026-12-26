@@ -29,7 +29,8 @@
     <string name="jobs_saved_truncated">[se omitió la salida anterior]</string>
     <string name="web_link_mode_title">Abrir enlaces web en</string>
     <string name="web_link_external">Navegador de Android (predeterminado)</string>
-    <string name="web_link_embedded">WebView de Termux para enlaces HTTPS</string>
+    <string name="web_link_loopback_unavailable">Este WebView de Android no puede aislar las vistas previas locales. Usa el botón del navegador para abrir esta dirección.</string>
+    <string name="web_link_embedded">WebView de Termux para HTTPS y vistas previas locales</string>
     <string name="web_link_open">Abrir una dirección web</string>
     <string name="web_link_open_summary">Usa el visor elegido para los enlaces que abras aquí o desde la terminal.</string>
     <string name="web_link_submit">Abrir</string>
